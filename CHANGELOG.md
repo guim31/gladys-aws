@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-04
+
 ### Added
 
 - Messages from Gladys scenes to Amazon Web Services: a region, the access key
@@ -29,3 +31,6 @@ the notes of the version's GitHub Release.
 - "Check the configuration" action: the access key and every target,
   read-only.
 - Texts in English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-aws/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-aws/releases/tag/v1.0.0
