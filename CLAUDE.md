@@ -32,15 +32,19 @@ pushing.
 
 ```
 index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
-src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
+src/app.js                        the integration: config, devices, scene actions, trigger, widget, daily limit
+src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults), regions, normalization
+src/aws/sigv4.js                  AWS Signature Version 4 (no AWS SDK)
+src/aws/client.js                 STS, SNS, SQS, Lambda calls; error answers mapped to kinds
+src/aws/targets.js                what a user pastes: SNS ARN, SQS URL/ARN, Lambda name/ARN
+src/aws/http.js                   the only network function (fetch, one attempt)
+src/devices.js                    one device per target: messages in 24 h, last result, last sending
+src/widgets.js                    dashboard widget `aws`
+src/texts.js                      every text in en/fr/de/es, ActionFailure
+src/store.js, src/log.js          /data persistence, failure logged once
 gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (mandatory)
+test/                             node --test, against the SDK's fake Gladys and test/helpers/fakeAws.js
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -259,3 +263,39 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Intégration AWS (SNS, SQS, Lambda)
+
+- **Pas de SDK AWS** : trois clients `@aws-sdk/client-*` pèsent des dizaines de Mo et réessaient trois fois par
+  défaut, alors qu'un message parti ne doit jamais repartir. `src/aws/sigv4.js` signe (vérifié sur les deux exemples
+  de la doc AWS, `test/sigv4.test.js`, et par moto qui recalcule chaque signature avec botocore). Protocoles : STS et
+  SNS en query (corps de formulaire, réponse XML), SQS en AWS JSON 1.0 (`X-Amz-Target: AmazonSQS.<Op>`), Lambda en
+  REST JSON (ARN encodé dans le chemin, donc encodé **deux fois** dans le chemin canonique).
+- **Corps de formulaire encodé comme botocore** (espace en `+`) : AWS hache les octets reçus, mais moto reconstruit
+  le corps à partir du formulaire décodé pour vérifier la signature ; avec `%20`, moto répondait
+  `SignatureDoesNotMatch` sur tout message contenant une espace.
+- **Plafond journalier** : compté avant l'envoi, sur 24 h glissantes, dans `/data` ; rendu si AWS refuse (4xx) ou si
+  la connexion n'a jamais été établie (`ENOTFOUND`, `ECONNREFUSED`…), gardé sur délai dépassé ou 5xx (le message a
+  pu partir). Une fonction Lambda qui échoue a tourné : comptée.
+- FIFO : `MessageGroupId` par défaut `gladys`, `MessageDeduplicationId` aléatoire à chaque message (SNS toujours, SQS
+  si le champ est vide), pour qu'un message ne soit jamais avalé en silence par la déduplication.
+- « Vérifier la configuration » : STS `GetCallerIdentity` (aucune permission), puis `GetTopicAttributes`,
+  `GetQueueAttributes`, et pour Lambda un `Invoke` en `DryRun` (rien ne tourne, permission d'invoquer suffisante).
+- Statut rouge seulement pour un problème de clé (absente, mal formée, refusée, horloge) ou de cible ; un réseau en
+  panne se voit sur la cible et par le déclencheur.
+
+### Test réel contre moto (`motoserver/moto`)
+
+Réseau en pont `gladys-test-aws`, conteneur moto **sans port publié** (joint par son IP de pont), puis :
+
+1. ressources créées sans authentification (sujets standard et FIFO, files dont une abonnée au sujet, rôle, fonction
+   Lambda en Python), utilisateur IAM `gladys` avec la politique minimale et une clé ;
+2. `POST /moto-api/config` `{"lambda": {"use_docker": false}}` (sinon Lambda exige Docker dans Docker) ;
+3. `POST /moto-api/reset-auth` corps `0` en `text/plain` (en JSON, moto plante) : signatures et IAM vérifiées ;
+4. l'image de l'intégration, verrouillée comme dans Gladys, avec `AWS_ENDPOINT_URL=http://<ip moto>:5000`, pilotée
+   par le faux Gladys du SDK.
+
+Écarts de moto à connaître : il nomme l'action `lambda:Invoke` (et non `lambda:InvokeFunction`), n'applique pas les
+ARN des politiques sur SNS, refuse la signature d'un GET Lambda pourtant identique à celle de botocore, accepte un
+`Invoke` asynchrone vers une fonction inexistante, et répond les erreurs d'authentification en XML pour tous les
+services (le vrai SQS et le vrai Lambda répondent en JSON : `test/fixtures/aws-json-errors.json`).

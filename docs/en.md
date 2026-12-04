@@ -1,61 +1,104 @@
-# Demo Devices Template
+# AWS: SNS, SQS and Lambda
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+Send messages from your Gladys scenes to Amazon Web Services: publish to an **SNS** topic (which forwards to e-mail, SMS, mobile push, HTTPS, other queues…), send to an **SQS** queue, or invoke a **Lambda** function. Like the `aws` notify platform of Home Assistant, but with a daily limit and only towards the targets you configure.
+
+> Developed without the hardware: feedback welcome. This integration was tested against moto, a server that imitates AWS (signatures, IAM policies, SNS to SQS delivery), not against a real AWS account. Tell us how it works for you on [GitHub](https://github.com/guim31/gladys-aws/issues).
 
 ## What you get
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+- **One device per target**, found in Discovery: messages sent over the last 24 hours, last result, date of the last successful sending.
+- Three scene actions: **Publish to an AWS SNS topic** (message, subject, attributes), **Send to an AWS SQS queue** (body, attributes, FIFO group and deduplication), **Invoke an AWS Lambda function** (JSON payload, asynchronous by default).
+- The scene trigger **AWS message not sent**, filtered by target and reason, to fall back on another integration.
+- The **AWS** dashboard widget: messages over 24 hours against the daily limit, the last result of each target, and a **Send a message** button opening a short form.
+- The **Check the configuration** button: checks the access key and every target without sending anything.
+
+## Requirements
+
+- Gladys 5.2.0 or later, with Internet access: every call goes to the AWS endpoints of the region (`sns.<region>.amazonaws.com`…).
+- An AWS account, and the topics, queues or functions to reach. AWS bills every message: SNS publications and deliveries, SQS requests, Lambda invocations (see the pricing of each service; the free tier covers a home use).
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+1. In the AWS console, open **IAM**, create a **user** for Gladys (no console access) and attach to it **only** the policy below, with the ARNs of your targets.
+2. In the user, create an **access key** ("Application running outside AWS"). AWS shows its **secret** once: copy it.
+3. In Gladys, choose the **Region**, fill **Access key ID** (it starts with `AKIA`) and **Secret access key**.
+4. Fill up to five **targets**, each a name (shown in Gladys; empty, the name of the resource) and what you paste from AWS:
+   - an SNS topic: its ARN, `arn:aws:sns:eu-west-3:123456789012:alerts` (standard or `.fifo`);
+   - an SQS queue: its URL, `https://sqs.eu-west-3.amazonaws.com/123456789012/events`, or its ARN;
+   - a Lambda function: its ARN, or its name (in the region of the configuration), with an optional alias, `notify:prod`.
+5. **Daily limit of messages** (200 by default, 1 to 10,000): at most this many messages in any 24 hours, all targets together. Beyond, nothing is sent and the action fails in red.
+6. **Language of the integration texts** chooses the language of the names and states of the devices and of the messages of the actions (French by default).
+7. **Check the configuration**: the key is checked by STS (no permission needed), then every target by a read-only call.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+The connection status turns red when the key is missing or malformed, when AWS refuses it (or finds the clock of Gladys wrong), when no target is entered, or when a target is neither a topic, a queue nor a function.
 
-## Actions
+### The IAM policy
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+Least privilege: the key can only publish, send or invoke on your targets, and read their existence for **Check the configuration**. Replace the ARNs with yours, and remove the statements you do not use.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["sns:Publish", "sns:GetTopicAttributes"],
+      "Resource": "arn:aws:sns:eu-west-3:123456789012:alerts"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["sqs:SendMessage", "sqs:GetQueueAttributes"],
+      "Resource": "arn:aws:sqs:eu-west-3:123456789012:events"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": [
+        "arn:aws:lambda:eu-west-3:123456789012:function:notify",
+        "arn:aws:lambda:eu-west-3:123456789012:function:notify:*"
+      ]
+    }
+  ]
+}
+```
+
+An encrypted (KMS) topic or queue also needs `kms:GenerateDataKey` and `kms:Decrypt` on its key.
+
+## Targets in Gladys
+
+In **Integrations → AWS → Discovery**, add the targets. Each one has three features: **Messages in 24 h**, **Last result** (Sent, or the reason of the failure) and **Last successful sending**. The scene actions and the trigger list the targets added here.
 
 ## Scenes
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+- **Publish to an AWS SNS topic**: the message is required. The subject is for e-mail subscriptions (accents dropped, 99 characters). Attributes are a JSON object of texts or numbers, `{"room": "kitchen", "level": 2}`, usable in the filter policies of the subscriptions. A FIFO topic gets the message group ID (empty: `gladys`) and a new deduplication ID for each message.
+- **Send to an AWS SQS queue**: the body is sent as is (text or JSON), with the same attributes. A FIFO queue gets the message group ID (empty: `gladys`) and the deduplication ID (empty: a new one each time, so every message goes through).
+- **Invoke an AWS Lambda function**: the payload is your JSON, or `{"message": "…"}` around plain text, `{}` when empty. **Asynchronous (Event)** returns at once; **Wait for the answer (RequestResponse)** waits up to 25 seconds and fails in red if the function fails.
+- **AWS message not sent** fires at most once per target and reason every 15 minutes, with the variables target, reason and error.
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+The values of Gladys variables can be written in every text field, like in any scene action.
 
 ## Dashboard
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+Add the **AWS** widget: the messages over 24 hours against the daily limit (orange from 80 %, red at the limit), one line per target with its last result, and **Send a message**, which sends the text to the chosen target (published to a topic, sent to a queue, or as the payload of a function invoked asynchronously). Both blocks can be hidden in the settings of the widget.
+
+## Limits
+
+- **A message is never sent twice.** One attempt, no automatic retry: a message that may have left (timeout, error 5xx of AWS) is not sent again, and stays counted in the daily limit. A refusal AWS answers with a 4xx (key, permission, unknown target…) is not counted.
+- The daily limit is a sliding 24 hours, all targets together, kept in `/data` across restarts.
+- Only the targets of the configuration can be reached: a scene cannot write a free ARN.
+- Long-term keys of an IAM user only: temporary keys (`ASIA…`, with a session token), IAM roles and AWS SSO are not supported. AWS China regions are not offered.
+- A synchronous Lambda answers within 25 seconds, or the action fails (the function may still run).
+- The integration sends, it never reads: no subscription to a topic nor reading of a queue.
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- **AWS refused the access key**: paste the ID and the secret again; a key deleted or deactivated in IAM is refused too.
+- **AWS finds the clock of Gladys wrong**: AWS refuses a request more than 5 minutes off; set the time of the machine (NTP).
+- **Not allowed by the IAM policy**: the policy of the user does not cover this action on this ARN (see the policy above).
+- **AWS does not know this target**: check the ARN or the URL, and the region of a function given by its name.
+- **Daily limit reached**: wait for the oldest messages to leave the 24 hours, or raise the limit.
+- Set `LOG_LEVEL=debug` on the container to see every message sent.
+
+## Credits
+
+Not affiliated with Amazon Web Services. AWS, Amazon SNS, Amazon SQS and AWS Lambda are trademarks of Amazon.com, Inc. or its affiliates. Signature Version 4 is written from the AWS documentation. Tested with [moto](https://github.com/getmoto/moto) (Apache 2.0). Inspired by the `aws` integration of [Home Assistant](https://www.home-assistant.io/integrations/aws/) (Apache 2.0) and by [gladys-amazon-ses](https://github.com/LM1LC3N7/gladys-amazon-ses). Report a problem on [GitHub](https://github.com/guim31/gladys-aws/issues).
