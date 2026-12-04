@@ -18,7 +18,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { AwsError, ERROR_KINDS, createAwsClient } from './aws/client.js';
+import { AwsError, ERROR_KINDS, cleanDetail, createAwsClient } from './aws/client.js';
 import { httpRequest } from './aws/http.js';
 import { TARGET_KINDS } from './aws/targets.js';
 import { KEY_ID_PATTERN, SECRET_PATTERN, normalizeConfig } from './config.js';
@@ -50,6 +50,10 @@ export const INVOCATION_TYPES = { EVENT: 'event', SYNC: 'request_response' };
 const KEY_KINDS = new Set([ERROR_KINDS.CREDENTIALS, ERROR_KINDS.CLOCK]);
 const ID_PATTERN = /^[\x21-\x7e]{1,128}$/;
 const ATTRIBUTE_NAME = /^(?!aws\.|amazon\.)[A-Za-z0-9_-][A-Za-z0-9_.-]{0,255}$/i;
+// SNS reserves AWS.SNS.* (SMS type, sender ID…) and AWS.MM.* for its own settings.
+const SNS_RESERVED = /^AWS\.(SNS|MM)\.[A-Za-z0-9_.-]{1,250}$/;
+// A lone surrogate (a variable cut in the middle of an emoji) cannot be encoded.
+const wellFormed = (value) => (typeof value === 'string' ? value.toWellFormed() : value);
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
@@ -60,7 +64,7 @@ const fieldError = (field) =>
   new AwsError(ERROR_KINDS.FIELD, `The field ${field} is invalid`, { field });
 
 /** Message attributes from a JSON object of texts and numbers (10 at most). */
-export function parseAttributes(raw) {
+export function parseAttributes(raw, { sns = false } = {}) {
   const value = text(raw);
   if (value === '') {
     return {};
@@ -80,13 +84,14 @@ export function parseAttributes(raw) {
   }
   const attributes = {};
   for (const [name, item] of entries) {
-    if (!ATTRIBUTE_NAME.test(name) || name.includes('..') || name.endsWith('.')) {
+    const allowed = ATTRIBUTE_NAME.test(name) || (sns && SNS_RESERVED.test(name));
+    if (!allowed || name.includes('..') || name.endsWith('.')) {
       throw fieldError('attributes');
     }
     if (typeof item === 'number' && Number.isFinite(item)) {
       attributes[name] = item;
     } else if (typeof item === 'boolean' || (typeof item === 'string' && item !== '')) {
-      attributes[name] = String(item);
+      attributes[name] = wellFormed(String(item));
     } else {
       throw fieldError('attributes');
     }
@@ -102,7 +107,8 @@ export function snsSubject(raw) {
     .replace(/[^\x20-\x7e]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return ascii.slice(0, 100).trim();
+  // SNS wants "less than 100 characters".
+  return ascii.slice(0, 99).trim();
 }
 
 /** A Lambda payload: the JSON written, or `{"message": "…"}` around plain text. */
@@ -186,7 +192,12 @@ export function registerHandlers(gladys, options = {}) {
     sends = sends.filter((send) => send.t > since);
   }
 
-  const countOf = (slot) => sends.filter((send) => send.slot === slot).length;
+  // The messages of the target now in a slot, not of the one it replaced.
+  const countOf = (entry) =>
+    sends.filter(
+      (send) =>
+        send.slot === entry.slot && (!send.target || send.target === fingerprint(entry.raw)),
+    ).length;
   const save = () => store.save({ targets: records, sends });
 
   // --- Gladys side effects, never fatal --------------------------------------
@@ -249,7 +260,7 @@ export function registerHandlers(gladys, options = {}) {
           gladys,
           entry.slot,
           records[String(entry.slot)],
-          countOf(entry.slot),
+          countOf(entry),
           config.language,
         ),
       );
@@ -419,7 +430,9 @@ export function registerHandlers(gladys, options = {}) {
       // The limit has its own line, written once for every target.
       failureLog(entry.slot).fail(`Target ${entry.slot}: not sent (${origin}): ${err.message}`);
     }
-    if (KEY_KINDS.has(err.kind)) {
+    // A key refused in another region (one not enabled for the account) says
+    // nothing of the key: the error stays on the target.
+    if (KEY_KINDS.has(err.kind) && entry.target.region === config.region) {
       keyProblem = err.kind;
     }
     await record(entry, {
@@ -461,13 +474,21 @@ export function registerHandlers(gladys, options = {}) {
         origin,
       );
     }
-    const sent = { t: now().getTime(), slot: entry.slot };
+    const sent = { t: now().getTime(), slot: entry.slot, target: fingerprint(entry.raw) };
     sends.push(sent);
     save();
     let outcome;
     try {
       outcome = await send(client());
-    } catch (err) {
+    } catch (caught) {
+      // A local failure (encoding…) happens before any request: nothing left.
+      const err =
+        caught instanceof AwsError
+          ? caught
+          : new AwsError(ERROR_KINDS.REJECTED, `Not sent: ${caught?.message}`, {
+              detail: cleanDetail(caught?.message),
+              refused: true,
+            });
       // Refused by AWS, or no connection at all: nothing left, the message is
       // not counted. A timeout or a 5xx may hide a message that left: counted.
       if (err.refused) {
@@ -522,11 +543,11 @@ export function registerHandlers(gladys, options = {}) {
   };
 
   async function publishSns(entry, fields, origin) {
-    const message = typeof fields.message === 'string' ? fields.message : '';
+    const message = typeof fields.message === 'string' ? wellFormed(fields.message) : '';
     if (!message.trim()) {
       throw fieldError('message');
     }
-    const attributes = parseAttributes(fields.attributes);
+    const attributes = parseAttributes(fields.attributes, { sns: true });
     const groupId = optionalId(fields.group_id, 'group_id');
     const subject = snsSubject(fields.subject);
     await deliver(
@@ -546,7 +567,7 @@ export function registerHandlers(gladys, options = {}) {
   }
 
   async function sendSqs(entry, fields, origin) {
-    const body = typeof fields.body === 'string' ? fields.body : '';
+    const body = typeof fields.body === 'string' ? wellFormed(fields.body) : '';
     if (!body.trim()) {
       throw fieldError('message');
     }
@@ -572,7 +593,8 @@ export function registerHandlers(gladys, options = {}) {
     const sync = fields.invocation_type === INVOCATION_TYPES.SYNC;
     const outcome = await deliver(
       entry,
-      (aws) => aws.invoke(entry.target, { payload: lambdaPayload(fields.payload), sync }),
+      (aws) =>
+        aws.invoke(entry.target, { payload: lambdaPayload(wellFormed(fields.payload)), sync }),
       origin,
     );
     if (sync) {

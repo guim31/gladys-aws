@@ -934,10 +934,10 @@
             "es": "Asunto (opcional)"
           },
           "description": {
-            "en": "For e-mail subscriptions; accents are dropped, 100 characters at most.",
-            "fr": "Pour les abonnements e-mail ; sans accents, 100 caractères au plus.",
-            "de": "Für E-Mail-Abonnements; ohne Akzente, höchstens 100 Zeichen.",
-            "es": "Para las suscripciones de correo; sin acentos, 100 caracteres como máximo."
+            "en": "For e-mail subscriptions; accents are dropped, 99 characters at most.",
+            "fr": "Pour les abonnements e-mail ; sans accents, 99 caractères au plus.",
+            "de": "Für E-Mail-Abonnements; ohne Akzente, höchstens 99 Zeichen.",
+            "es": "Para las suscripciones de correo; sin acentos, 99 caracteres como máximo."
           },
           "required": false
         },

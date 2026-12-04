@@ -36,6 +36,11 @@ export const domainOf = (region) =>
   region.startsWith('cn-') ? 'amazonaws.com.cn' : 'amazonaws.com';
 
 function regionOfQueueHost(host) {
+  // An interface VPC endpoint: vpce-….sqs.<region>.vpce.amazonaws.com
+  const vpce = /\.sqs\.([a-z0-9-]+)\.vpce\.amazonaws\.com(\.cn)?$/.exec(host);
+  if (vpce) {
+    return vpce[1];
+  }
   const modern = /^sqs\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?$/.exec(host);
   if (modern) {
     return modern[1];

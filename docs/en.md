@@ -70,7 +70,7 @@ In **Integrations → AWS → Discovery**, add the targets. Each one has three f
 
 ## Scenes
 
-- **Publish to an AWS SNS topic**: the message is required. The subject is for e-mail subscriptions (accents dropped, 100 characters). Attributes are a JSON object of texts or numbers, `{"room": "kitchen", "level": 2}`, usable in the filter policies of the subscriptions. A FIFO topic gets the message group ID (empty: `gladys`) and a new deduplication ID for each message.
+- **Publish to an AWS SNS topic**: the message is required. The subject is for e-mail subscriptions (accents dropped, 99 characters). Attributes are a JSON object of texts or numbers, `{"room": "kitchen", "level": 2}`, usable in the filter policies of the subscriptions. A FIFO topic gets the message group ID (empty: `gladys`) and a new deduplication ID for each message.
 - **Send to an AWS SQS queue**: the body is sent as is (text or JSON), with the same attributes. A FIFO queue gets the message group ID (empty: `gladys`) and the deduplication ID (empty: a new one each time, so every message goes through).
 - **Invoke an AWS Lambda function**: the payload is your JSON, or `{"message": "…"}` around plain text, `{}` when empty. **Asynchronous (Event)** returns at once; **Wait for the answer (RequestResponse)** waits up to 25 seconds and fails in red if the function fails.
 - **AWS message not sent** fires at most once per target and reason every 15 minutes, with the variables target, reason and error.
@@ -83,7 +83,7 @@ Add the **AWS** widget: the messages over 24 hours against the daily limit (oran
 
 ## Limits
 
-- **A message is never sent twice.** One attempt, no automatic retry: a message that may have left (timeout, error 5xx of AWS) is not sent again, and stays counted in the daily limit. A refusal of AWS (key, permission, unknown target…) is not counted.
+- **A message is never sent twice.** One attempt, no automatic retry: a message that may have left (timeout, error 5xx of AWS) is not sent again, and stays counted in the daily limit. A refusal AWS answers with a 4xx (key, permission, unknown target…) is not counted.
 - The daily limit is a sliding 24 hours, all targets together, kept in `/data` across restarts.
 - Only the targets of the configuration can be reached: a scene cannot write a free ARN.
 - Long-term keys of an IAM user only: temporary keys (`ASIA…`, with a session token), IAM roles and AWS SSO are not supported. AWS China regions are not offered.

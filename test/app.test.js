@@ -493,8 +493,43 @@ test('the helpers of the fields', () => {
     ),
   );
   assert.equal(snsSubject('Température élevée — salon ✓'), 'Temperature elevee salon');
-  assert.equal(snsSubject('x'.repeat(150)).length, 100);
+  assert.equal(snsSubject('x'.repeat(150)).length, 99);
+  assert.deepEqual(parseAttributes('{"AWS.SNS.SMS.SMSType": "Transactional"}', { sns: true }), {
+    'AWS.SNS.SMS.SMSType': 'Transactional',
+  });
+  assert.throws(() => parseAttributes('{"AWS.SNS.SMS.SMSType": "x"}'), { field: 'attributes' });
   assert.equal(lambdaPayload(''), '{}');
   assert.equal(lambdaPayload('[1]'), '[1]');
   assert.equal(lambdaPayload('say "hi"'), '{"message":"say \\"hi\\""}');
+});
+
+test('a lone surrogate in a scene variable is replaced, the message still leaves', async (t) => {
+  const { world, devices } = await ready(t);
+  const ack = await world.fake.sceneAction(SCENE_ACTIONS.SNS, {
+    target: devices[0].external_id,
+    message: 'Cut emoji \ud83d',
+  });
+  assert.equal(ack.success, true);
+  assert.equal(world.aws.sent[0].params.Message, 'Cut emoji \ufffd');
+});
+
+test('a key refused in another region stays on that target', async (t) => {
+  const other = 'arn:aws:sns:ap-east-2:123456789012:far';
+  const { world, devices } = await ready(t, { config: { ...BASE_CONFIG, target_4: other } });
+  world.aws.next.push(MOTO['sts-invalid-key']);
+  const ack = await world.fake.sceneAction(SCENE_ACTIONS.SNS, {
+    target: devices.find((device) => device.name === 'far').external_id,
+    message: 'x',
+  });
+  assert.equal(ack.success, false);
+  assert.deepEqual(world.fake.connectionStatus, { connected: true });
+});
+
+test('a target replaced in a slot starts its own count', async (t) => {
+  const { world, devices } = await ready(t);
+  await world.fake.sceneAction(SCENE_ACTIONS.SNS, { target: devices[0].external_id, message: 'x' });
+  assert.equal(world.fake.lastState(featureId(world, 1, FEATURES.SENT)), 1);
+  await world.fake.configUpdated({ ...BASE_CONFIG, target_1: `${TOPIC}-2` });
+  assert.equal(world.fake.lastState(featureId(world, 1, FEATURES.SENT)), 0);
+  assert.equal(world.app.sends.length, 1, 'still in the daily limit');
 });

@@ -70,7 +70,7 @@ Dans **Intégrations → AWS → Découverte**, ajoutez les cibles. Chacune a tr
 
 ## Scènes
 
-- **Publier sur un sujet AWS SNS** : le message est obligatoire. L'objet sert aux abonnements e-mail (sans accents, 100 caractères). Les attributs sont un objet JSON de textes ou de nombres, `{"room": "kitchen", "level": 2}`, utilisables dans les politiques de filtre des abonnements. Un sujet FIFO reçoit l'ID de groupe de messages (vide : `gladys`) et un nouvel ID de déduplication pour chaque message.
+- **Publier sur un sujet AWS SNS** : le message est obligatoire. L'objet sert aux abonnements e-mail (sans accents, 99 caractères). Les attributs sont un objet JSON de textes ou de nombres, `{"room": "kitchen", "level": 2}`, utilisables dans les politiques de filtre des abonnements. Un sujet FIFO reçoit l'ID de groupe de messages (vide : `gladys`) et un nouvel ID de déduplication pour chaque message.
 - **Envoyer dans une file AWS SQS** : le corps part tel quel (texte ou JSON), avec les mêmes attributs. Une file FIFO reçoit l'ID de groupe de messages (vide : `gladys`) et l'ID de déduplication (vide : un nouveau à chaque fois, pour que chaque message passe).
 - **Invoquer une fonction AWS Lambda** : la charge utile est votre JSON, ou `{"message": "…"}` autour d'un texte simple, `{}` si elle est vide. **Asynchrone (Event)** rend la main tout de suite ; **Attendre la réponse (RequestResponse)** attend jusqu'à 25 secondes et échoue en rouge si la fonction échoue.
 - **Message AWS non envoyé** se déclenche au plus une fois par cible et par raison toutes les 15 minutes, avec les variables cible, raison et erreur.
@@ -83,7 +83,7 @@ Ajoutez le widget **AWS** : les messages sur 24 heures face au plafond journalie
 
 ## Limites
 
-- **Un message n'est jamais envoyé deux fois.** Une seule tentative, aucune nouvelle tentative automatique : un message qui a pu partir (délai dépassé, erreur 5xx d'AWS) n'est pas renvoyé, et reste compté dans le plafond. Un refus d'AWS (clé, autorisation, cible inconnue…) n'est pas compté.
+- **Un message n'est jamais envoyé deux fois.** Une seule tentative, aucune nouvelle tentative automatique : un message qui a pu partir (délai dépassé, erreur 5xx d'AWS) n'est pas renvoyé, et reste compté dans le plafond. Un refus qu'AWS répond en 4xx (clé, autorisation, cible inconnue…) n'est pas compté.
 - Le plafond journalier porte sur 24 heures glissantes, toutes cibles confondues, conservé dans `/data` aux redémarrages.
 - Seules les cibles de la configuration sont atteignables : une scène ne peut pas écrire un ARN libre.
 - Seulement les clés longues d'un utilisateur IAM : les clés temporaires (`ASIA…`, avec un jeton de session), les rôles IAM et AWS SSO ne sont pas pris en charge. Les régions AWS Chine ne sont pas proposées.

@@ -70,7 +70,7 @@ En **Integraciones → AWS → Descubrir**, añada los destinos. Cada uno tiene 
 
 ## Escenas
 
-- **Publicar en un tema AWS SNS**: el mensaje es obligatorio. El asunto sirve para las suscripciones de correo (sin acentos, 100 caracteres). Los atributos son un objeto JSON de textos o números, `{"room": "kitchen", "level": 2}`, utilizables en las políticas de filtro de las suscripciones. Un tema FIFO recibe el ID de grupo de mensajes (vacío: `gladys`) y un nuevo ID de deduplicación para cada mensaje.
+- **Publicar en un tema AWS SNS**: el mensaje es obligatorio. El asunto sirve para las suscripciones de correo (sin acentos, 99 caracteres). Los atributos son un objeto JSON de textos o números, `{"room": "kitchen", "level": 2}`, utilizables en las políticas de filtro de las suscripciones. Un tema FIFO recibe el ID de grupo de mensajes (vacío: `gladys`) y un nuevo ID de deduplicación para cada mensaje.
 - **Enviar a una cola AWS SQS**: el cuerpo se envía tal cual (texto o JSON), con los mismos atributos. Una cola FIFO recibe el ID de grupo de mensajes (vacío: `gladys`) y el ID de deduplicación (vacío: uno nuevo cada vez, para que pase cada mensaje).
 - **Invocar una función AWS Lambda**: la carga útil es su JSON, o `{"message": "…"}` alrededor de un texto simple, `{}` si está vacía. **Asíncrona (Event)** vuelve enseguida; **Esperar la respuesta (RequestResponse)** espera hasta 25 segundos y falla en rojo si la función falla.
 - **Mensaje AWS no enviado** se dispara como máximo una vez por destino y motivo cada 15 minutos, con las variables destino, motivo y error.
@@ -83,7 +83,7 @@ Añada el widget **AWS**: los mensajes en 24 horas frente al límite diario (nar
 
 ## Límites
 
-- **Un mensaje nunca se envía dos veces.** Un solo intento, sin reintento automático: un mensaje que haya podido salir (tiempo agotado, error 5xx de AWS) no se reenvía y sigue contado en el límite. Un rechazo de AWS (clave, permiso, destino desconocido…) no se cuenta.
+- **Un mensaje nunca se envía dos veces.** Un solo intento, sin reintento automático: un mensaje que haya podido salir (tiempo agotado, error 5xx de AWS) no se reenvía y sigue contado en el límite. Un rechazo que AWS responde con un 4xx (clave, permiso, destino desconocido…) no se cuenta.
 - El límite diario abarca 24 horas móviles, todos los destinos juntos, y se conserva en `/data` tras los reinicios.
 - Solo se alcanzan los destinos de la configuración: una escena no puede escribir un ARN libre.
 - Solo claves permanentes de un usuario IAM: las claves temporales (`ASIA…`, con un token de sesión), los roles IAM y AWS SSO no son compatibles. Las regiones de AWS en China no se ofrecen.

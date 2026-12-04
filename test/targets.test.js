@@ -30,6 +30,10 @@ test('SQS queues by URL (current and legacy hosts) or by ARN', () => {
   assert.equal(parse('https://eu-west-1.queue.amazonaws.com/123456789012/q').region, 'eu-west-1');
   assert.equal(parse('https://queue.amazonaws.com/123456789012/q').region, 'us-east-1');
   assert.equal(
+    parse('https://vpce-0a1b2c3d-abcdefgh.sqs.us-east-1.vpce.amazonaws.com/123456789012/q').region,
+    'us-east-1',
+  );
+  assert.equal(
     parse('arn:aws:sqs:sa-east-1:123456789012:events').resource,
     'https://sqs.sa-east-1.amazonaws.com/123456789012/events',
   );

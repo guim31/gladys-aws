@@ -70,7 +70,7 @@ Füge die Ziele unter **Integrationen → AWS → Entdecken** hinzu. Jedes hat d
 
 ## Szenen
 
-- **Auf einem AWS-SNS-Thema veröffentlichen**: Die Nachricht ist Pflicht. Der Betreff dient E-Mail-Abonnements (ohne Akzente, 100 Zeichen). Attribute sind ein JSON-Objekt aus Texten oder Zahlen, `{"room": "kitchen", "level": 2}`, nutzbar in den Filterrichtlinien der Abonnements. Ein FIFO-Thema erhält die Nachrichtengruppen-ID (leer: `gladys`) und für jede Nachricht eine neue Deduplizierungs-ID.
+- **Auf einem AWS-SNS-Thema veröffentlichen**: Die Nachricht ist Pflicht. Der Betreff dient E-Mail-Abonnements (ohne Akzente, 99 Zeichen). Attribute sind ein JSON-Objekt aus Texten oder Zahlen, `{"room": "kitchen", "level": 2}`, nutzbar in den Filterrichtlinien der Abonnements. Ein FIFO-Thema erhält die Nachrichtengruppen-ID (leer: `gladys`) und für jede Nachricht eine neue Deduplizierungs-ID.
 - **An eine AWS-SQS-Warteschlange senden**: Der Text wird unverändert gesendet (Text oder JSON), mit denselben Attributen. Eine FIFO-Warteschlange erhält die Nachrichtengruppen-ID (leer: `gladys`) und die Deduplizierungs-ID (leer: jedes Mal eine neue, damit jede Nachricht durchgeht).
 - **Eine AWS-Lambda-Funktion aufrufen**: Die Nutzdaten sind dein JSON oder `{"message": "…"}` um einfachen Text, `{}` wenn leer. **Asynchron (Event)** kehrt sofort zurück; **Auf die Antwort warten (RequestResponse)** wartet bis zu 25 Sekunden und schlägt rot fehl, wenn die Funktion fehlschlägt.
 - **AWS-Nachricht nicht gesendet** löst höchstens einmal pro Ziel und Grund alle 15 Minuten aus, mit den Variablen Ziel, Grund und Fehler.
@@ -83,7 +83,7 @@ Füge das Widget **AWS** hinzu: die Nachrichten in 24 Stunden gegen das Tageslim
 
 ## Grenzen
 
-- **Eine Nachricht wird nie zweimal gesendet.** Ein Versuch, keine automatische Wiederholung: Eine Nachricht, die abgeschickt sein könnte (Zeitüberschreitung, Fehler 5xx von AWS), wird nicht erneut gesendet und bleibt im Tageslimit gezählt. Eine Ablehnung durch AWS (Schlüssel, Berechtigung, unbekanntes Ziel…) wird nicht gezählt.
+- **Eine Nachricht wird nie zweimal gesendet.** Ein Versuch, keine automatische Wiederholung: Eine Nachricht, die abgeschickt sein könnte (Zeitüberschreitung, Fehler 5xx von AWS), wird nicht erneut gesendet und bleibt im Tageslimit gezählt. Eine Ablehnung, die AWS mit einem 4xx beantwortet (Schlüssel, Berechtigung, unbekanntes Ziel…), wird nicht gezählt.
 - Das Tageslimit gilt für gleitende 24 Stunden, alle Ziele zusammen, und bleibt in `/data` über Neustarts erhalten.
 - Nur die Ziele der Konfiguration sind erreichbar: Eine Szene kann keine freie ARN schreiben.
 - Nur dauerhafte Schlüssel eines IAM-Benutzers: temporäre Schlüssel (`ASIA…`, mit Sitzungstoken), IAM-Rollen und AWS SSO werden nicht unterstützt. Die AWS-Regionen in China werden nicht angeboten.
