@@ -1,67 +1,104 @@
-# Template de démonstration
+# AWS : SNS, SQS et Lambda
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Envoyez des messages depuis vos scènes Gladys vers Amazon Web Services : publier sur un sujet **SNS** (qui relaie vers l'e-mail, le SMS, les notifications mobiles, HTTPS, d'autres files…), envoyer dans une file **SQS**, ou invoquer une fonction **Lambda**. Comme la plateforme de notification `aws` de Home Assistant, mais avec un plafond journalier et seulement vers les cibles que vous configurez.
+
+> Developed without the hardware: feedback welcome. Développée sans compte AWS réel : cette intégration a été testée contre moto, un serveur qui imite AWS (signatures, politiques IAM, livraison de SNS vers SQS). Dites-nous comment elle fonctionne chez vous sur [GitHub](https://github.com/guim31/gladys-aws/issues).
 
 ## Ce que vous obtenez
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+- **Un appareil par cible**, trouvé dans Découverte : messages envoyés sur les dernières 24 heures, dernier résultat, date du dernier envoi réussi.
+- Trois actions de scène : **Publier sur un sujet AWS SNS** (message, objet, attributs), **Envoyer dans une file AWS SQS** (corps, attributs, groupe et déduplication FIFO), **Invoquer une fonction AWS Lambda** (charge utile JSON, asynchrone par défaut).
+- Le déclencheur de scène **Message AWS non envoyé**, filtré par cible et par raison, pour se rabattre sur une autre intégration.
+- Le widget de tableau de bord **AWS** : messages sur 24 heures face au plafond journalier, dernier résultat de chaque cible, et un bouton **Envoyer un message** qui ouvre un court formulaire.
+- Le bouton **Vérifier la configuration** : vérifie la clé d'accès et chaque cible sans rien envoyer.
+
+## Prérequis
+
+- Gladys 5.2.0 ou plus récent, avec un accès à Internet : chaque appel va vers les points d'accès AWS de la région (`sns.<région>.amazonaws.com`…).
+- Un compte AWS, et les sujets, files ou fonctions à atteindre. AWS facture chaque message : publications et livraisons SNS, requêtes SQS, invocations Lambda (voir la tarification de chaque service ; l'offre gratuite couvre un usage domestique).
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+1. Dans la console AWS, ouvrez **IAM**, créez un **utilisateur** pour Gladys (sans accès à la console) et attachez-lui **seulement** la politique ci-dessous, avec les ARN de vos cibles.
+2. Dans l'utilisateur, créez une **clé d'accès** (« Application exécutée en dehors d'AWS »). AWS affiche son **secret** une seule fois : copiez-le.
+3. Dans Gladys, choisissez la **Région**, remplissez **ID de clé d'accès** (il commence par `AKIA`) et **Clé d'accès secrète**.
+4. Remplissez jusqu'à cinq **cibles**, chacune un nom (affiché dans Gladys ; vide, le nom de la ressource) et ce que vous collez depuis AWS :
+   - un sujet SNS : son ARN, `arn:aws:sns:eu-west-3:123456789012:alerts` (standard ou `.fifo`) ;
+   - une file SQS : son URL, `https://sqs.eu-west-3.amazonaws.com/123456789012/events`, ou son ARN ;
+   - une fonction Lambda : son ARN, ou son nom (dans la région de la configuration), avec un alias facultatif, `notify:prod`.
+5. **Plafond journalier de messages** (200 par défaut, de 1 à 10 000) : au plus ce nombre de messages sur 24 heures glissantes, toutes cibles confondues. Au-delà, rien n'est envoyé et l'action échoue en rouge.
+6. **Langue des textes de l'intégration** choisit la langue des noms et états des appareils et des messages des actions (français par défaut).
+7. **Vérifier la configuration** : la clé est vérifiée par STS (aucune autorisation nécessaire), puis chaque cible par un appel en lecture seule.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+Le statut de connexion passe au rouge quand la clé manque ou est mal formée, quand AWS la refuse (ou trouve l'horloge de Gladys fausse), quand aucune cible n'est saisie, ou quand une cible n'est ni un sujet, ni une file, ni une fonction.
 
-## Actions
+### La politique IAM
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Moindre privilège : la clé peut seulement publier, envoyer ou invoquer sur vos cibles, et lire leur existence pour **Vérifier la configuration**. Remplacez les ARN par les vôtres, et retirez les blocs dont vous ne vous servez pas.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["sns:Publish", "sns:GetTopicAttributes"],
+      "Resource": "arn:aws:sns:eu-west-3:123456789012:alerts"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["sqs:SendMessage", "sqs:GetQueueAttributes"],
+      "Resource": "arn:aws:sqs:eu-west-3:123456789012:events"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": [
+        "arn:aws:lambda:eu-west-3:123456789012:function:notify",
+        "arn:aws:lambda:eu-west-3:123456789012:function:notify:*"
+      ]
+    }
+  ]
+}
+```
+
+Un sujet ou une file chiffrés (KMS) demandent aussi `kms:GenerateDataKey` et `kms:Decrypt` sur leur clé.
+
+## Les cibles dans Gladys
+
+Dans **Intégrations → AWS → Découverte**, ajoutez les cibles. Chacune a trois fonctionnalités : **Messages sur 24 h**, **Dernier résultat** (Envoyé, ou la raison de l'échec) et **Dernier envoi réussi**. Les actions de scène et le déclencheur listent les cibles ajoutées ici.
 
 ## Scènes
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+- **Publier sur un sujet AWS SNS** : le message est obligatoire. L'objet sert aux abonnements e-mail (sans accents, 100 caractères). Les attributs sont un objet JSON de textes ou de nombres, `{"room": "kitchen", "level": 2}`, utilisables dans les politiques de filtre des abonnements. Un sujet FIFO reçoit l'ID de groupe de messages (vide : `gladys`) et un nouvel ID de déduplication pour chaque message.
+- **Envoyer dans une file AWS SQS** : le corps part tel quel (texte ou JSON), avec les mêmes attributs. Une file FIFO reçoit l'ID de groupe de messages (vide : `gladys`) et l'ID de déduplication (vide : un nouveau à chaque fois, pour que chaque message passe).
+- **Invoquer une fonction AWS Lambda** : la charge utile est votre JSON, ou `{"message": "…"}` autour d'un texte simple, `{}` si elle est vide. **Asynchrone (Event)** rend la main tout de suite ; **Attendre la réponse (RequestResponse)** attend jusqu'à 25 secondes et échoue en rouge si la fonction échoue.
+- **Message AWS non envoyé** se déclenche au plus une fois par cible et par raison toutes les 15 minutes, avec les variables cible, raison et erreur.
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+Les valeurs des variables de Gladys peuvent s'écrire dans chaque champ de texte, comme dans toute action de scène.
 
 ## Tableau de bord
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+Ajoutez le widget **AWS** : les messages sur 24 heures face au plafond journalier (orange dès 80 %, rouge au plafond), une ligne par cible avec son dernier résultat, et **Envoyer un message**, qui envoie le texte à la cible choisie (publié sur un sujet, envoyé dans une file, ou comme charge utile d'une fonction invoquée en asynchrone). Les deux blocs peuvent être masqués dans les réglages du widget.
+
+## Limites
+
+- **Un message n'est jamais envoyé deux fois.** Une seule tentative, aucune nouvelle tentative automatique : un message qui a pu partir (délai dépassé, erreur 5xx d'AWS) n'est pas renvoyé, et reste compté dans le plafond. Un refus d'AWS (clé, autorisation, cible inconnue…) n'est pas compté.
+- Le plafond journalier porte sur 24 heures glissantes, toutes cibles confondues, conservé dans `/data` aux redémarrages.
+- Seules les cibles de la configuration sont atteignables : une scène ne peut pas écrire un ARN libre.
+- Seulement les clés longues d'un utilisateur IAM : les clés temporaires (`ASIA…`, avec un jeton de session), les rôles IAM et AWS SSO ne sont pas pris en charge. Les régions AWS Chine ne sont pas proposées.
+- Une fonction Lambda synchrone répond en 25 secondes, sinon l'action échoue (la fonction peut continuer à tourner).
+- L'intégration envoie, elle ne lit jamais : ni abonnement à un sujet, ni lecture d'une file.
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- **AWS a refusé la clé d'accès** : recollez l'identifiant et le secret ; une clé supprimée ou désactivée dans IAM est refusée elle aussi.
+- **AWS trouve l'horloge de Gladys fausse** : AWS refuse une requête décalée de plus de 5 minutes ; mettez la machine à l'heure (NTP).
+- **Non autorisé par la politique IAM** : la politique de l'utilisateur ne couvre pas cette action sur cet ARN (voir la politique ci-dessus).
+- **AWS ne connaît pas cette cible** : vérifiez l'ARN ou l'URL, et la région d'une fonction donnée par son nom.
+- **Plafond journalier atteint** : attendez que les plus anciens messages sortent des 24 heures, ou relevez le plafond.
+- Mettez `LOG_LEVEL=debug` sur le conteneur pour voir chaque message envoyé.
+
+## Crédits
+
+Sans lien avec Amazon Web Services. AWS, Amazon SNS, Amazon SQS et AWS Lambda sont des marques d'Amazon.com, Inc. ou de ses filiales. La signature Version 4 est écrite d'après la documentation d'AWS. Testée avec [moto](https://github.com/getmoto/moto) (Apache 2.0). Inspirée de l'intégration `aws` de [Home Assistant](https://www.home-assistant.io/integrations/aws/) (Apache 2.0) et de [gladys-amazon-ses](https://github.com/LM1LC3N7/gladys-amazon-ses). Signalez un problème sur [GitHub](https://github.com/guim31/gladys-aws/issues).

@@ -1,177 +1,1238 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "AWS SNS, SQS, Lambda",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Publish to SNS, send to SQS and invoke Lambda from Gladys scenes, within a daily limit.",
+    "fr": "Publier sur SNS, envoyer dans SQS et invoquer Lambda depuis les scènes, sous un plafond.",
+    "de": "Aus Gladys-Szenen auf SNS veröffentlichen, an SQS senden, Lambda aufrufen, mit Tageslimit.",
+    "es": "Publicar en SNS, enviar a SQS e invocar Lambda desde las escenas, con un límite diario."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
-  "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "docker_image": "ghcr.io/guim31/gladys-aws:1.0.0",
+  "gladys_version": ">=5.2.0",
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-aws/main/cover.png",
+  "categories": ["notifications", "services"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Connect your AWS account",
+        "fr": "Connecter votre compte AWS",
+        "de": "Dein AWS-Konto verbinden",
+        "es": "Conectar su cuenta de AWS"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Unofficial, not affiliated with Amazon Web Services. In IAM, create a user for Gladys with only the policy of the guide (publish, send or invoke on your targets), then an access key. AWS bills every message: the daily limit stops a runaway scene.",
+        "fr": "Non officielle, sans lien avec Amazon Web Services. Dans IAM, créez un utilisateur pour Gladys avec seulement la politique du guide (publier, envoyer ou invoquer sur vos cibles), puis une clé d'accès. AWS facture chaque message : le plafond journalier arrête une scène qui s'emballe.",
+        "de": "Inoffiziell, nicht mit Amazon Web Services verbunden. Erstelle in IAM einen Benutzer für Gladys nur mit der Richtlinie der Anleitung (veröffentlichen, senden, aufrufen auf deinen Zielen), dann einen Zugriffsschlüssel. AWS berechnet jede Nachricht: Das Tageslimit stoppt eine entgleiste Szene.",
+        "es": "No oficial, sin relación con Amazon Web Services. En IAM, cree un usuario para Gladys solo con la política de la guía (publicar, enviar o invocar en sus destinos) y luego una clave de acceso. AWS factura cada mensaje: el límite diario detiene una escena descontrolada."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-aws/blob/main/docs/en.md",
+          "label": {
+            "en": "Guide and IAM policy (English)",
+            "fr": "Guide et politique IAM (anglais)",
+            "de": "Anleitung und IAM-Richtlinie (Englisch)",
+            "es": "Guía y política IAM (inglés)"
+          }
+        },
+        {
+          "url": "https://github.com/guim31/gladys-aws/blob/main/docs/fr.md",
+          "label": {
+            "en": "Guide and IAM policy (French)",
+            "fr": "Guide et politique IAM (français)",
+            "de": "Anleitung und IAM-Richtlinie (Französisch)",
+            "es": "Guía y política IAM (francés)"
+          }
+        },
+        {
+          "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_create.html",
+          "label": {
+            "en": "Create an IAM user",
+            "fr": "Créer un utilisateur IAM",
+            "de": "Einen IAM-Benutzer erstellen",
+            "es": "Crear un usuario IAM"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
+      "key": "region",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "label": {
+        "en": "Region",
+        "fr": "Région",
+        "de": "Region",
+        "es": "Región"
+      },
+      "description": {
+        "en": "Of the targets given by a name only. An ARN or a queue URL carries its own region.",
+        "fr": "Des cibles données par leur seul nom. Un ARN ou une URL de file porte sa propre région.",
+        "de": "Der Ziele, die nur mit Namen angegeben sind. Eine ARN oder Warteschlangen-URL hat ihre eigene Region.",
+        "es": "De los destinos indicados solo por su nombre. Un ARN o una URL de cola lleva su propia región."
+      },
       "required": false,
-      "default": "celsius",
+      "default": "eu-west-3",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "us-east-1",
+          "label": {
+            "en": "US East (N. Virginia) — us-east-1",
+            "fr": "US East (N. Virginia) — us-east-1",
+            "de": "US East (N. Virginia) — us-east-1",
+            "es": "US East (N. Virginia) — us-east-1"
+          }
+        },
+        {
+          "value": "us-east-2",
+          "label": {
+            "en": "US East (Ohio) — us-east-2",
+            "fr": "US East (Ohio) — us-east-2",
+            "de": "US East (Ohio) — us-east-2",
+            "es": "US East (Ohio) — us-east-2"
+          }
+        },
+        {
+          "value": "us-west-1",
+          "label": {
+            "en": "US West (N. California) — us-west-1",
+            "fr": "US West (N. California) — us-west-1",
+            "de": "US West (N. California) — us-west-1",
+            "es": "US West (N. California) — us-west-1"
+          }
+        },
+        {
+          "value": "us-west-2",
+          "label": {
+            "en": "US West (Oregon) — us-west-2",
+            "fr": "US West (Oregon) — us-west-2",
+            "de": "US West (Oregon) — us-west-2",
+            "es": "US West (Oregon) — us-west-2"
+          }
+        },
+        {
+          "value": "af-south-1",
+          "label": {
+            "en": "Africa (Cape Town) — af-south-1",
+            "fr": "Africa (Cape Town) — af-south-1",
+            "de": "Africa (Cape Town) — af-south-1",
+            "es": "Africa (Cape Town) — af-south-1"
+          }
+        },
+        {
+          "value": "ap-east-1",
+          "label": {
+            "en": "Asia Pacific (Hong Kong) — ap-east-1",
+            "fr": "Asia Pacific (Hong Kong) — ap-east-1",
+            "de": "Asia Pacific (Hong Kong) — ap-east-1",
+            "es": "Asia Pacific (Hong Kong) — ap-east-1"
+          }
+        },
+        {
+          "value": "ap-east-2",
+          "label": {
+            "en": "Asia Pacific (Taipei) — ap-east-2",
+            "fr": "Asia Pacific (Taipei) — ap-east-2",
+            "de": "Asia Pacific (Taipei) — ap-east-2",
+            "es": "Asia Pacific (Taipei) — ap-east-2"
+          }
+        },
+        {
+          "value": "ap-northeast-1",
+          "label": {
+            "en": "Asia Pacific (Tokyo) — ap-northeast-1",
+            "fr": "Asia Pacific (Tokyo) — ap-northeast-1",
+            "de": "Asia Pacific (Tokyo) — ap-northeast-1",
+            "es": "Asia Pacific (Tokyo) — ap-northeast-1"
+          }
+        },
+        {
+          "value": "ap-northeast-2",
+          "label": {
+            "en": "Asia Pacific (Seoul) — ap-northeast-2",
+            "fr": "Asia Pacific (Seoul) — ap-northeast-2",
+            "de": "Asia Pacific (Seoul) — ap-northeast-2",
+            "es": "Asia Pacific (Seoul) — ap-northeast-2"
+          }
+        },
+        {
+          "value": "ap-northeast-3",
+          "label": {
+            "en": "Asia Pacific (Osaka) — ap-northeast-3",
+            "fr": "Asia Pacific (Osaka) — ap-northeast-3",
+            "de": "Asia Pacific (Osaka) — ap-northeast-3",
+            "es": "Asia Pacific (Osaka) — ap-northeast-3"
+          }
+        },
+        {
+          "value": "ap-south-1",
+          "label": {
+            "en": "Asia Pacific (Mumbai) — ap-south-1",
+            "fr": "Asia Pacific (Mumbai) — ap-south-1",
+            "de": "Asia Pacific (Mumbai) — ap-south-1",
+            "es": "Asia Pacific (Mumbai) — ap-south-1"
+          }
+        },
+        {
+          "value": "ap-south-2",
+          "label": {
+            "en": "Asia Pacific (Hyderabad) — ap-south-2",
+            "fr": "Asia Pacific (Hyderabad) — ap-south-2",
+            "de": "Asia Pacific (Hyderabad) — ap-south-2",
+            "es": "Asia Pacific (Hyderabad) — ap-south-2"
+          }
+        },
+        {
+          "value": "ap-southeast-1",
+          "label": {
+            "en": "Asia Pacific (Singapore) — ap-southeast-1",
+            "fr": "Asia Pacific (Singapore) — ap-southeast-1",
+            "de": "Asia Pacific (Singapore) — ap-southeast-1",
+            "es": "Asia Pacific (Singapore) — ap-southeast-1"
+          }
+        },
+        {
+          "value": "ap-southeast-2",
+          "label": {
+            "en": "Asia Pacific (Sydney) — ap-southeast-2",
+            "fr": "Asia Pacific (Sydney) — ap-southeast-2",
+            "de": "Asia Pacific (Sydney) — ap-southeast-2",
+            "es": "Asia Pacific (Sydney) — ap-southeast-2"
+          }
+        },
+        {
+          "value": "ap-southeast-3",
+          "label": {
+            "en": "Asia Pacific (Jakarta) — ap-southeast-3",
+            "fr": "Asia Pacific (Jakarta) — ap-southeast-3",
+            "de": "Asia Pacific (Jakarta) — ap-southeast-3",
+            "es": "Asia Pacific (Jakarta) — ap-southeast-3"
+          }
+        },
+        {
+          "value": "ap-southeast-4",
+          "label": {
+            "en": "Asia Pacific (Melbourne) — ap-southeast-4",
+            "fr": "Asia Pacific (Melbourne) — ap-southeast-4",
+            "de": "Asia Pacific (Melbourne) — ap-southeast-4",
+            "es": "Asia Pacific (Melbourne) — ap-southeast-4"
+          }
+        },
+        {
+          "value": "ap-southeast-5",
+          "label": {
+            "en": "Asia Pacific (Malaysia) — ap-southeast-5",
+            "fr": "Asia Pacific (Malaysia) — ap-southeast-5",
+            "de": "Asia Pacific (Malaysia) — ap-southeast-5",
+            "es": "Asia Pacific (Malaysia) — ap-southeast-5"
+          }
+        },
+        {
+          "value": "ap-southeast-6",
+          "label": {
+            "en": "Asia Pacific (New Zealand) — ap-southeast-6",
+            "fr": "Asia Pacific (New Zealand) — ap-southeast-6",
+            "de": "Asia Pacific (New Zealand) — ap-southeast-6",
+            "es": "Asia Pacific (New Zealand) — ap-southeast-6"
+          }
+        },
+        {
+          "value": "ap-southeast-7",
+          "label": {
+            "en": "Asia Pacific (Thailand) — ap-southeast-7",
+            "fr": "Asia Pacific (Thailand) — ap-southeast-7",
+            "de": "Asia Pacific (Thailand) — ap-southeast-7",
+            "es": "Asia Pacific (Thailand) — ap-southeast-7"
+          }
+        },
+        {
+          "value": "ca-central-1",
+          "label": {
+            "en": "Canada (Central) — ca-central-1",
+            "fr": "Canada (Central) — ca-central-1",
+            "de": "Canada (Central) — ca-central-1",
+            "es": "Canada (Central) — ca-central-1"
+          }
+        },
+        {
+          "value": "ca-west-1",
+          "label": {
+            "en": "Canada West (Calgary) — ca-west-1",
+            "fr": "Canada West (Calgary) — ca-west-1",
+            "de": "Canada West (Calgary) — ca-west-1",
+            "es": "Canada West (Calgary) — ca-west-1"
+          }
+        },
+        {
+          "value": "eu-central-1",
+          "label": {
+            "en": "Europe (Frankfurt) — eu-central-1",
+            "fr": "Europe (Frankfurt) — eu-central-1",
+            "de": "Europe (Frankfurt) — eu-central-1",
+            "es": "Europe (Frankfurt) — eu-central-1"
+          }
+        },
+        {
+          "value": "eu-central-2",
+          "label": {
+            "en": "Europe (Zurich) — eu-central-2",
+            "fr": "Europe (Zurich) — eu-central-2",
+            "de": "Europe (Zurich) — eu-central-2",
+            "es": "Europe (Zurich) — eu-central-2"
+          }
+        },
+        {
+          "value": "eu-north-1",
+          "label": {
+            "en": "Europe (Stockholm) — eu-north-1",
+            "fr": "Europe (Stockholm) — eu-north-1",
+            "de": "Europe (Stockholm) — eu-north-1",
+            "es": "Europe (Stockholm) — eu-north-1"
+          }
+        },
+        {
+          "value": "eu-south-1",
+          "label": {
+            "en": "Europe (Milan) — eu-south-1",
+            "fr": "Europe (Milan) — eu-south-1",
+            "de": "Europe (Milan) — eu-south-1",
+            "es": "Europe (Milan) — eu-south-1"
+          }
+        },
+        {
+          "value": "eu-south-2",
+          "label": {
+            "en": "Europe (Spain) — eu-south-2",
+            "fr": "Europe (Spain) — eu-south-2",
+            "de": "Europe (Spain) — eu-south-2",
+            "es": "Europe (Spain) — eu-south-2"
+          }
+        },
+        {
+          "value": "eu-west-1",
+          "label": {
+            "en": "Europe (Ireland) — eu-west-1",
+            "fr": "Europe (Ireland) — eu-west-1",
+            "de": "Europe (Ireland) — eu-west-1",
+            "es": "Europe (Ireland) — eu-west-1"
+          }
+        },
+        {
+          "value": "eu-west-2",
+          "label": {
+            "en": "Europe (London) — eu-west-2",
+            "fr": "Europe (London) — eu-west-2",
+            "de": "Europe (London) — eu-west-2",
+            "es": "Europe (London) — eu-west-2"
+          }
+        },
+        {
+          "value": "eu-west-3",
+          "label": {
+            "en": "Europe (Paris) — eu-west-3",
+            "fr": "Europe (Paris) — eu-west-3",
+            "de": "Europe (Paris) — eu-west-3",
+            "es": "Europe (Paris) — eu-west-3"
+          }
+        },
+        {
+          "value": "il-central-1",
+          "label": {
+            "en": "Israel (Tel Aviv) — il-central-1",
+            "fr": "Israel (Tel Aviv) — il-central-1",
+            "de": "Israel (Tel Aviv) — il-central-1",
+            "es": "Israel (Tel Aviv) — il-central-1"
+          }
+        },
+        {
+          "value": "me-central-1",
+          "label": {
+            "en": "Middle East (UAE) — me-central-1",
+            "fr": "Middle East (UAE) — me-central-1",
+            "de": "Middle East (UAE) — me-central-1",
+            "es": "Middle East (UAE) — me-central-1"
+          }
+        },
+        {
+          "value": "me-south-1",
+          "label": {
+            "en": "Middle East (Bahrain) — me-south-1",
+            "fr": "Middle East (Bahrain) — me-south-1",
+            "de": "Middle East (Bahrain) — me-south-1",
+            "es": "Middle East (Bahrain) — me-south-1"
+          }
+        },
+        {
+          "value": "mx-central-1",
+          "label": {
+            "en": "Mexico (Central) — mx-central-1",
+            "fr": "Mexico (Central) — mx-central-1",
+            "de": "Mexico (Central) — mx-central-1",
+            "es": "Mexico (Central) — mx-central-1"
+          }
+        },
+        {
+          "value": "sa-east-1",
+          "label": {
+            "en": "South America (São Paulo) — sa-east-1",
+            "fr": "South America (São Paulo) — sa-east-1",
+            "de": "South America (São Paulo) — sa-east-1",
+            "es": "South America (São Paulo) — sa-east-1"
+          }
+        },
+        {
+          "value": "us-gov-east-1",
+          "label": {
+            "en": "AWS GovCloud (US-East) — us-gov-east-1",
+            "fr": "AWS GovCloud (US-East) — us-gov-east-1",
+            "de": "AWS GovCloud (US-East) — us-gov-east-1",
+            "es": "AWS GovCloud (US-East) — us-gov-east-1"
+          }
+        },
+        {
+          "value": "us-gov-west-1",
+          "label": {
+            "en": "AWS GovCloud (US-West) — us-gov-west-1",
+            "fr": "AWS GovCloud (US-West) — us-gov-west-1",
+            "de": "AWS GovCloud (US-West) — us-gov-west-1",
+            "es": "AWS GovCloud (US-West) — us-gov-west-1"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "access_key_id",
+      "type": "string",
+      "label": {
+        "en": "Access key ID",
+        "fr": "ID de clé d'accès",
+        "de": "Zugriffsschlüssel-ID",
+        "es": "ID de clave de acceso"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Of the IAM user of Gladys; starts with AKIA.",
+        "fr": "De l'utilisateur IAM de Gladys ; commence par AKIA.",
+        "de": "Des IAM-Benutzers von Gladys; beginnt mit AKIA.",
+        "es": "Del usuario IAM de Gladys; empieza por AKIA."
+      },
+      "placeholder": {
+        "en": "AKIA…",
+        "fr": "AKIA…",
+        "de": "AKIA…",
+        "es": "AKIA…"
+      },
+      "required": true
+    },
+    {
+      "key": "secret_access_key",
+      "type": "secret",
+      "label": {
+        "en": "Secret access key",
+        "fr": "Clé d'accès secrète",
+        "de": "Geheimer Zugriffsschlüssel",
+        "es": "Clave de acceso secreta"
+      },
+      "description": {
+        "en": "Shown once by AWS when the access key is created.",
+        "fr": "Affichée une seule fois par AWS à la création de la clé d'accès.",
+        "de": "Wird von AWS nur einmal beim Erstellen des Zugriffsschlüssels angezeigt.",
+        "es": "AWS la muestra una sola vez al crear la clave de acceso."
+      },
+      "required": true
+    },
+    {
+      "key": "targets",
+      "type": "section",
+      "label": {
+        "en": "Targets",
+        "fr": "Cibles",
+        "de": "Ziele",
+        "es": "Destinos"
+      },
+      "description": {
+        "en": "Up to five. Paste an SNS topic ARN (arn:aws:sns:…), an SQS queue URL (https://sqs.…) or ARN, or a Lambda function name or ARN. The scene actions only reach these targets. Then add them in Discovery.",
+        "fr": "Cinq au plus. Collez l'ARN d'un sujet SNS (arn:aws:sns:…), l'URL (https://sqs.…) ou l'ARN d'une file SQS, ou le nom ou l'ARN d'une fonction Lambda. Les actions de scène n'atteignent que ces cibles. Ajoutez-les ensuite dans Découverte.",
+        "de": "Höchstens fünf. Füge die ARN eines SNS-Themas (arn:aws:sns:…), die URL (https://sqs.…) oder ARN einer SQS-Warteschlange oder den Namen oder die ARN einer Lambda-Funktion ein. Die Szenenaktionen erreichen nur diese Ziele. Füge sie dann unter Entdecken hinzu.",
+        "es": "Cinco como máximo. Pegue el ARN de un tema SNS (arn:aws:sns:…), la URL (https://sqs.…) o el ARN de una cola SQS, o el nombre o el ARN de una función Lambda. Las acciones de escena solo llegan a estos destinos. Añádalos después en Descubrir."
+      }
+    },
+    {
+      "key": "target_1_name",
+      "type": "string",
+      "label": {
+        "en": "Target 1: name",
+        "fr": "Cible 1 : nom",
+        "de": "Ziel 1: Name",
+        "es": "Destino 1: nombre"
+      },
+      "placeholder": {
+        "en": "Family alerts",
+        "fr": "Alertes famille",
+        "de": "Familienalarme",
+        "es": "Alertas familia"
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "description": {
+        "en": "Shown in Gladys. Empty: the name of the topic, queue or function.",
+        "fr": "Affiché dans Gladys. Vide : le nom du sujet, de la file ou de la fonction.",
+        "de": "Wird in Gladys angezeigt. Leer: der Name des Themas, der Warteschlange oder der Funktion.",
+        "es": "Se muestra en Gladys. Vacío: el nombre del tema, de la cola o de la función."
+      }
+    },
+    {
+      "key": "target_1",
+      "type": "string",
+      "label": {
+        "en": "Target 1: ARN, queue URL or function",
+        "fr": "Cible 1 : ARN, URL de file ou fonction",
+        "de": "Ziel 1: ARN, Warteschlangen-URL oder Funktion",
+        "es": "Destino 1: ARN, URL de cola o función"
+      },
+      "required": false,
+      "placeholder": {
+        "en": "arn:aws:sns:eu-west-3:123456789012:alerts",
+        "fr": "arn:aws:sns:eu-west-3:123456789012:alerts",
+        "de": "arn:aws:sns:eu-west-3:123456789012:alerts",
+        "es": "arn:aws:sns:eu-west-3:123456789012:alerts"
+      }
+    },
+    {
+      "key": "target_2_name",
+      "type": "string",
+      "label": {
+        "en": "Target 2: name",
+        "fr": "Cible 2 : nom",
+        "de": "Ziel 2: Name",
+        "es": "Destino 2: nombre"
+      },
+      "placeholder": {
+        "en": "Name",
+        "fr": "Nom",
+        "de": "Name",
+        "es": "Nombre"
+      },
+      "required": false
+    },
+    {
+      "key": "target_2",
+      "type": "string",
+      "label": {
+        "en": "Target 2: ARN, queue URL or function",
+        "fr": "Cible 2 : ARN, URL de file ou fonction",
+        "de": "Ziel 2: ARN, Warteschlangen-URL oder Funktion",
+        "es": "Destino 2: ARN, URL de cola o función"
+      },
+      "required": false
+    },
+    {
+      "key": "target_3_name",
+      "type": "string",
+      "label": {
+        "en": "Target 3: name",
+        "fr": "Cible 3 : nom",
+        "de": "Ziel 3: Name",
+        "es": "Destino 3: nombre"
+      },
+      "placeholder": {
+        "en": "Name",
+        "fr": "Nom",
+        "de": "Name",
+        "es": "Nombre"
+      },
+      "required": false
+    },
+    {
+      "key": "target_3",
+      "type": "string",
+      "label": {
+        "en": "Target 3: ARN, queue URL or function",
+        "fr": "Cible 3 : ARN, URL de file ou fonction",
+        "de": "Ziel 3: ARN, Warteschlangen-URL oder Funktion",
+        "es": "Destino 3: ARN, URL de cola o función"
+      },
+      "required": false
+    },
+    {
+      "key": "target_4_name",
+      "type": "string",
+      "label": {
+        "en": "Target 4: name",
+        "fr": "Cible 4 : nom",
+        "de": "Ziel 4: Name",
+        "es": "Destino 4: nombre"
+      },
+      "placeholder": {
+        "en": "Name",
+        "fr": "Nom",
+        "de": "Name",
+        "es": "Nombre"
+      },
+      "required": false
+    },
+    {
+      "key": "target_4",
+      "type": "string",
+      "label": {
+        "en": "Target 4: ARN, queue URL or function",
+        "fr": "Cible 4 : ARN, URL de file ou fonction",
+        "de": "Ziel 4: ARN, Warteschlangen-URL oder Funktion",
+        "es": "Destino 4: ARN, URL de cola o función"
+      },
+      "required": false
+    },
+    {
+      "key": "target_5_name",
+      "type": "string",
+      "label": {
+        "en": "Target 5: name",
+        "fr": "Cible 5 : nom",
+        "de": "Ziel 5: Name",
+        "es": "Destino 5: nombre"
+      },
+      "placeholder": {
+        "en": "Name",
+        "fr": "Nom",
+        "de": "Name",
+        "es": "Nombre"
+      },
+      "required": false
+    },
+    {
+      "key": "target_5",
+      "type": "string",
+      "label": {
+        "en": "Target 5: ARN, queue URL or function",
+        "fr": "Cible 5 : ARN, URL de file ou fonction",
+        "de": "Ziel 5: ARN, Warteschlangen-URL oder Funktion",
+        "es": "Destino 5: ARN, URL de cola o función"
+      },
+      "required": false
+    },
+    {
+      "key": "daily_limit",
+      "type": "number",
+      "label": {
+        "en": "Daily limit of messages",
+        "fr": "Plafond journalier de messages",
+        "de": "Tageslimit an Nachrichten",
+        "es": "Límite diario de mensajes"
+      },
+      "description": {
+        "en": "At most this many messages in any 24 hours, all targets together; beyond, nothing is sent and the action fails. Kept across restarts.",
+        "fr": "Au plus ce nombre de messages sur 24 heures glissantes, toutes cibles confondues ; au-delà, rien n'est envoyé et l'action échoue. Conservé aux redémarrages.",
+        "de": "Höchstens so viele Nachrichten in beliebigen 24 Stunden, alle Ziele zusammen; darüber wird nichts gesendet und die Aktion schlägt fehl. Bleibt über Neustarts erhalten.",
+        "es": "Como máximo este número de mensajes en 24 horas móviles, todos los destinos juntos; por encima, no se envía nada y la acción falla. Se conserva tras los reinicios."
+      },
+      "required": false,
+      "default": 200,
+      "min": 1,
+      "max": 10000
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the integration texts",
+        "fr": "Langue des textes de l'intégration",
+        "de": "Sprache der Texte der Integration",
+        "es": "Idioma de los textos de la integración"
+      },
+      "description": {
+        "en": "Used for the names and states of the target devices and the messages of the actions.",
+        "fr": "Pour les noms et états des appareils des cibles et les messages des actions.",
+        "de": "Für die Namen und Zustände der Ziel-Geräte und die Meldungen der Aktionen.",
+        "es": "Para los nombres y estados de los dispositivos de los destinos y los mensajes de las acciones."
+      },
+      "required": false,
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "check_configuration",
+      "label": {
+        "en": "Check the configuration",
+        "fr": "Vérifier la configuration",
+        "de": "Konfiguration prüfen",
+        "es": "Comprobar la configuración"
+      },
+      "description": {
+        "en": "Checks the access key and every target, read-only: nothing is sent or counted.",
+        "fr": "Vérifie la clé d'accès et chaque cible, en lecture seule : rien n'est envoyé ni compté.",
+        "de": "Prüft den Zugriffsschlüssel und jedes Ziel, nur lesend: Nichts wird gesendet oder gezählt.",
+        "es": "Comprueba la clave de acceso y cada destino, solo lectura: no se envía ni se cuenta nada."
+      },
+      "timeout_seconds": 90
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "delivery_failed",
+      "label": {
+        "en": "AWS message not sent",
+        "fr": "Message AWS non envoyé",
+        "de": "AWS-Nachricht nicht gesendet",
+        "es": "Mensaje AWS no enviado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A message could not be sent. At most once per target and reason every 15 minutes.",
+        "fr": "Un message n'a pas pu être envoyé. Au plus une fois par cible et par raison toutes les 15 minutes.",
+        "de": "Eine Nachricht konnte nicht gesendet werden. Höchstens einmal pro Ziel und Grund alle 15 Minuten.",
+        "es": "No se ha podido enviar un mensaje. Como máximo una vez por destino y motivo cada 15 minutos."
       },
       "fields": [
         {
-          "key": "device",
+          "key": "target",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Target",
+            "fr": "Cible",
+            "de": "Ziel",
+            "es": "Destino"
+          },
+          "description": {
+            "en": "The AWS targets added in Discovery.",
+            "fr": "Les cibles AWS ajoutées dans Découverte.",
+            "de": "Die unter Entdecken hinzugefügten AWS-Ziele.",
+            "es": "Los destinos AWS añadidos en Descubrir."
+          },
+          "required": false
         },
         {
-          "key": "target",
+          "key": "reason",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "Reason",
+            "fr": "Raison",
+            "de": "Grund",
+            "es": "Motivo"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "credentials",
+              "label": {
+                "en": "Access key refused",
+                "fr": "Clé d'accès refusée",
+                "de": "Zugriffsschlüssel abgelehnt",
+                "es": "Clave de acceso rechazada"
+              }
+            },
+            {
+              "value": "clock",
+              "label": {
+                "en": "Clock of Gladys off",
+                "fr": "Horloge de Gladys fausse",
+                "de": "Uhr von Gladys falsch",
+                "es": "Reloj de Gladys incorrecto"
+              }
+            },
+            {
+              "value": "denied",
+              "label": {
+                "en": "Not allowed by the IAM policy",
+                "fr": "Non autorisé par la politique IAM",
+                "de": "Von der IAM-Richtlinie nicht erlaubt",
+                "es": "No autorizado por la política IAM"
+              }
+            },
+            {
+              "value": "not_found",
+              "label": {
+                "en": "Target unknown to AWS",
+                "fr": "Cible inconnue d'AWS",
+                "de": "Ziel bei AWS unbekannt",
+                "es": "Destino desconocido para AWS"
+              }
+            },
+            {
+              "value": "throttled",
+              "label": {
+                "en": "Slowed down by AWS",
+                "fr": "Ralenti par AWS",
+                "de": "Von AWS gebremst",
+                "es": "Frenado por AWS"
+              }
+            },
+            {
+              "value": "limit",
+              "label": {
+                "en": "Daily limit reached",
+                "fr": "Plafond journalier atteint",
+                "de": "Tageslimit erreicht",
+                "es": "Límite diario alcanzado"
+              }
+            },
+            {
+              "value": "rejected",
+              "label": {
+                "en": "Message refused",
+                "fr": "Message refusé",
+                "de": "Nachricht abgelehnt",
+                "es": "Mensaje rechazado"
+              }
+            },
+            {
+              "value": "function",
+              "label": {
+                "en": "Lambda function failed",
+                "fr": "Fonction Lambda en échec",
+                "de": "Lambda-Funktion fehlgeschlagen",
+                "es": "Función Lambda fallida"
+              }
+            },
+            {
+              "value": "service",
+              "label": {
+                "en": "Error of AWS",
+                "fr": "Erreur d'AWS",
+                "de": "Fehler von AWS",
+                "es": "Error de AWS"
+              }
+            },
+            {
+              "value": "unreachable",
+              "label": {
+                "en": "AWS unreachable",
+                "fr": "AWS injoignable",
+                "de": "AWS nicht erreichbar",
+                "es": "AWS inaccesible"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "target_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Target",
+            "fr": "Cible",
+            "de": "Ziel",
+            "es": "Destino"
+          }
+        },
+        {
+          "key": "reason",
+          "type": "string",
+          "label": {
+            "en": "Reason",
+            "fr": "Raison",
+            "de": "Grund",
+            "es": "Motivo"
+          }
+        },
+        {
+          "key": "error",
+          "type": "string",
+          "label": {
+            "en": "Error",
+            "fr": "Erreur",
+            "de": "Fehler",
+            "es": "Error"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "sns_publish",
+      "label": {
+        "en": "Publish to an AWS SNS topic",
+        "fr": "Publier sur un sujet AWS SNS",
+        "de": "Auf einem AWS-SNS-Thema veröffentlichen",
+        "es": "Publicar en un tema AWS SNS"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "A message, with a subject and attributes, to a configured SNS topic.",
+        "fr": "Un message, avec un objet et des attributs, sur un sujet SNS configuré.",
+        "de": "Eine Nachricht mit Betreff und Attributen auf einem eingerichteten SNS-Thema.",
+        "es": "Un mensaje, con asunto y atributos, en un tema SNS configurado."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
-          "key": "device",
+          "key": "target",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Target",
+            "fr": "Cible",
+            "de": "Ziel",
+            "es": "Destino"
+          },
+          "description": {
+            "en": "An SNS topic added in Discovery.",
+            "fr": "Un sujet SNS ajouté dans Découverte.",
+            "de": "Ein unter Entdecken hinzugefügtes SNS-Thema.",
+            "es": "Un tema SNS añadido en Descubrir."
+          },
           "required": true
-        }
-      ],
-      "outputs": [
+        },
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "message",
+          "type": "string",
+          "label": {
+            "en": "Message",
+            "fr": "Message",
+            "de": "Nachricht",
+            "es": "Mensaje"
+          },
+          "required": true
+        },
+        {
+          "key": "subject",
+          "type": "string",
+          "label": {
+            "en": "Subject (optional)",
+            "fr": "Objet (facultatif)",
+            "de": "Betreff (optional)",
+            "es": "Asunto (opcional)"
+          },
+          "description": {
+            "en": "For e-mail subscriptions; accents are dropped, 100 characters at most.",
+            "fr": "Pour les abonnements e-mail ; sans accents, 100 caractères au plus.",
+            "de": "Für E-Mail-Abonnements; ohne Akzente, höchstens 100 Zeichen.",
+            "es": "Para las suscripciones de correo; sin acentos, 100 caracteres como máximo."
+          },
+          "required": false
+        },
+        {
+          "key": "attributes",
+          "type": "string",
+          "label": {
+            "en": "Attributes (optional)",
+            "fr": "Attributs (facultatif)",
+            "de": "Attribute (optional)",
+            "es": "Atributos (opcional)"
+          },
+          "description": {
+            "en": "A JSON object of texts or numbers, 10 at most, sent as message attributes.",
+            "fr": "Un objet JSON de textes ou de nombres, 10 au plus, envoyés comme attributs du message.",
+            "de": "Ein JSON-Objekt aus Texten oder Zahlen, höchstens 10, als Nachrichtenattribute gesendet.",
+            "es": "Un objeto JSON de textos o números, 10 como máximo, enviados como atributos del mensaje."
+          },
+          "placeholder": {
+            "en": "{\"room\": \"kitchen\", \"level\": 2}",
+            "fr": "{\"room\": \"kitchen\", \"level\": 2}",
+            "de": "{\"room\": \"kitchen\", \"level\": 2}",
+            "es": "{\"room\": \"kitchen\", \"level\": 2}"
+          },
+          "required": false
+        },
+        {
+          "key": "group_id",
+          "type": "string",
+          "label": {
+            "en": "Message group ID (FIFO)",
+            "fr": "ID de groupe de messages (FIFO)",
+            "de": "Nachrichtengruppen-ID (FIFO)",
+            "es": "ID de grupo de mensajes (FIFO)"
+          },
+          "description": {
+            "en": "FIFO only: messages of a group are delivered in order. Empty: \"gladys\".",
+            "fr": "FIFO seulement : les messages d'un groupe sont livrés dans l'ordre. Vide : « gladys ».",
+            "de": "Nur FIFO: Nachrichten einer Gruppe werden der Reihe nach zugestellt. Leer: „gladys“.",
+            "es": "Solo FIFO: los mensajes de un grupo se entregan en orden. Vacío: «gladys»."
+          },
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "sqs_send",
+      "label": {
+        "en": "Send to an AWS SQS queue",
+        "fr": "Envoyer dans une file AWS SQS",
+        "de": "An eine AWS-SQS-Warteschlange senden",
+        "es": "Enviar a una cola AWS SQS"
+      },
+      "description": {
+        "en": "A message body, with attributes, to a configured SQS queue (FIFO included).",
+        "fr": "Un corps de message, avec des attributs, dans une file SQS configurée (FIFO comprise).",
+        "de": "Ein Nachrichtentext mit Attributen an eine eingerichtete SQS-Warteschlange (auch FIFO).",
+        "es": "Un cuerpo de mensaje, con atributos, a una cola SQS configurada (FIFO incluida)."
+      },
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "target",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Target",
+            "fr": "Cible",
+            "de": "Ziel",
+            "es": "Destino"
+          },
+          "description": {
+            "en": "An SQS queue added in Discovery.",
+            "fr": "Une file SQS ajoutée dans Découverte.",
+            "de": "Eine unter Entdecken hinzugefügte SQS-Warteschlange.",
+            "es": "Una cola SQS añadida en Descubrir."
+          },
+          "required": true
+        },
+        {
+          "key": "body",
+          "type": "string",
+          "label": {
+            "en": "Message body",
+            "fr": "Corps du message",
+            "de": "Nachrichtentext",
+            "es": "Cuerpo del mensaje"
+          },
+          "description": {
+            "en": "Text or JSON, sent as is.",
+            "fr": "Texte ou JSON, envoyé tel quel.",
+            "de": "Text oder JSON, unverändert gesendet.",
+            "es": "Texto o JSON, enviado tal cual."
+          },
+          "required": true
+        },
+        {
+          "key": "attributes",
+          "type": "string",
+          "label": {
+            "en": "Attributes (optional)",
+            "fr": "Attributs (facultatif)",
+            "de": "Attribute (optional)",
+            "es": "Atributos (opcional)"
+          },
+          "description": {
+            "en": "A JSON object of texts or numbers, 10 at most, sent as message attributes.",
+            "fr": "Un objet JSON de textes ou de nombres, 10 au plus, envoyés comme attributs du message.",
+            "de": "Ein JSON-Objekt aus Texten oder Zahlen, höchstens 10, als Nachrichtenattribute gesendet.",
+            "es": "Un objeto JSON de textos o números, 10 como máximo, enviados como atributos del mensaje."
+          },
+          "placeholder": {
+            "en": "{\"room\": \"kitchen\", \"level\": 2}",
+            "fr": "{\"room\": \"kitchen\", \"level\": 2}",
+            "de": "{\"room\": \"kitchen\", \"level\": 2}",
+            "es": "{\"room\": \"kitchen\", \"level\": 2}"
+          },
+          "required": false
+        },
+        {
+          "key": "group_id",
+          "type": "string",
+          "label": {
+            "en": "Message group ID (FIFO)",
+            "fr": "ID de groupe de messages (FIFO)",
+            "de": "Nachrichtengruppen-ID (FIFO)",
+            "es": "ID de grupo de mensajes (FIFO)"
+          },
+          "description": {
+            "en": "FIFO only: messages of a group are delivered in order. Empty: \"gladys\".",
+            "fr": "FIFO seulement : les messages d'un groupe sont livrés dans l'ordre. Vide : « gladys ».",
+            "de": "Nur FIFO: Nachrichten einer Gruppe werden der Reihe nach zugestellt. Leer: „gladys“.",
+            "es": "Solo FIFO: los mensajes de un grupo se entregan en orden. Vacío: «gladys»."
+          },
+          "required": false
+        },
+        {
+          "key": "deduplication_id",
+          "type": "string",
+          "label": {
+            "en": "Deduplication ID (FIFO)",
+            "fr": "ID de déduplication (FIFO)",
+            "de": "Deduplizierungs-ID (FIFO)",
+            "es": "ID de deduplicación (FIFO)"
+          },
+          "description": {
+            "en": "FIFO only: a second message with the same ID within 5 minutes is dropped. Empty: a new one each time.",
+            "fr": "FIFO seulement : un second message de même ID dans les 5 minutes est ignoré. Vide : un nouveau à chaque fois.",
+            "de": "Nur FIFO: Eine zweite Nachricht mit derselben ID innerhalb von 5 Minuten wird verworfen. Leer: jedes Mal eine neue.",
+            "es": "Solo FIFO: un segundo mensaje con el mismo ID en 5 minutos se descarta. Vacío: uno nuevo cada vez."
+          },
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "lambda_invoke",
+      "label": {
+        "en": "Invoke an AWS Lambda function",
+        "fr": "Invoquer une fonction AWS Lambda",
+        "de": "Eine AWS-Lambda-Funktion aufrufen",
+        "es": "Invocar una función AWS Lambda"
+      },
+      "description": {
+        "en": "With a JSON payload, asynchronously by default, on a configured function.",
+        "fr": "Avec une charge utile JSON, en asynchrone par défaut, sur une fonction configurée.",
+        "de": "Mit JSON-Nutzdaten, standardmäßig asynchron, auf einer eingerichteten Funktion.",
+        "es": "Con una carga útil JSON, asíncrona por defecto, en una función configurada."
+      },
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "target",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Target",
+            "fr": "Cible",
+            "de": "Ziel",
+            "es": "Destino"
+          },
+          "description": {
+            "en": "A Lambda function added in Discovery.",
+            "fr": "Une fonction Lambda ajoutée dans Découverte.",
+            "de": "Eine unter Entdecken hinzugefügte Lambda-Funktion.",
+            "es": "Una función Lambda añadida en Descubrir."
+          },
+          "required": true
+        },
+        {
+          "key": "payload",
+          "type": "string",
+          "label": {
+            "en": "Payload (JSON)",
+            "fr": "Charge utile (JSON)",
+            "de": "Nutzdaten (JSON)",
+            "es": "Carga útil (JSON)"
+          },
+          "description": {
+            "en": "Plain text is sent as {\"message\": \"…\"}. Empty: {}.",
+            "fr": "Un texte simple part en {\"message\": \"…\"}. Vide : {}.",
+            "de": "Einfacher Text wird als {\"message\": \"…\"} gesendet. Leer: {}.",
+            "es": "Un texto simple se envía como {\"message\": \"…\"}. Vacío: {}."
+          },
+          "placeholder": {
+            "en": "{\"event\": \"doorbell\"}",
+            "fr": "{\"event\": \"doorbell\"}",
+            "de": "{\"event\": \"doorbell\"}",
+            "es": "{\"event\": \"doorbell\"}"
+          },
+          "required": false
+        },
+        {
+          "key": "invocation_type",
+          "type": "select",
+          "label": {
+            "en": "Invocation",
+            "fr": "Invocation",
+            "de": "Aufruf",
+            "es": "Invocación"
+          },
+          "description": {
+            "en": "Empty: asynchronous.",
+            "fr": "Vide : asynchrone.",
+            "de": "Leer: asynchron.",
+            "es": "Vacío: asíncrona."
+          },
+          "required": false,
+          "options": [
+            {
+              "value": "event",
+              "label": {
+                "en": "Asynchronous (Event)",
+                "fr": "Asynchrone (Event)",
+                "de": "Asynchron (Event)",
+                "es": "Asíncrona (Event)"
+              }
+            },
+            {
+              "value": "request_response",
+              "label": {
+                "en": "Wait for the answer (RequestResponse)",
+                "fr": "Attendre la réponse (RequestResponse)",
+                "de": "Auf die Antwort warten (RequestResponse)",
+                "es": "Esperar la respuesta (RequestResponse)"
+              }
+            }
+          ]
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "aws",
+      "label": {
+        "en": "AWS",
+        "fr": "AWS",
+        "de": "AWS",
+        "es": "AWS"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Messages over 24 h against the limit, last result of each target, a send form.",
+        "fr": "Messages sur 24 h face au plafond, dernier résultat de chaque cible, envoi d'un message.",
+        "de": "Nachrichten in 24 h gegen das Limit, letztes Ergebnis jedes Ziels, ein Sendeformular.",
+        "es": "Mensajes en 24 h frente al límite, último resultado de cada destino, envío de un mensaje."
+      },
+      "icon": "send",
+      "action_timeout_seconds": 30,
+      "settings": [
+        {
+          "key": "show_count",
+          "type": "boolean",
+          "label": {
+            "en": "Show the messages over 24 hours",
+            "fr": "Afficher les messages sur 24 heures",
+            "de": "Nachrichten der letzten 24 Stunden anzeigen",
+            "es": "Mostrar los mensajes en 24 horas"
+          },
+          "required": false,
+          "default": true
+        },
+        {
+          "key": "show_send_button",
+          "type": "boolean",
+          "label": {
+            "en": "Show the \"Send a message\" button",
+            "fr": "Afficher le bouton « Envoyer un message »",
+            "de": "Schaltfläche „Nachricht senden“ anzeigen",
+            "es": "Mostrar el botón «Enviar un mensaje»"
+          },
+          "required": false,
+          "default": true
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,104 @@
+# AWS: SNS, SQS y Lambda
+
+Envíe mensajes desde sus escenas de Gladys a Amazon Web Services: publicar en un tema **SNS** (que reenvía al correo, SMS, notificaciones móviles, HTTPS, otras colas…), enviar a una cola **SQS** o invocar una función **Lambda**. Como la plataforma de notificación `aws` de Home Assistant, pero con un límite diario y solo hacia los destinos que usted configure.
+
+> Developed without the hardware: feedback welcome. Desarrollada sin una cuenta real de AWS: esta integración se ha probado contra moto, un servidor que imita AWS (firmas, políticas IAM, entrega de SNS a SQS). Cuéntenos cómo le funciona en [GitHub](https://github.com/guim31/gladys-aws/issues).
+
+## Lo que obtiene
+
+- **Un dispositivo por destino**, encontrado en Descubrir: mensajes enviados en las últimas 24 horas, último resultado, fecha del último envío correcto.
+- Tres acciones de escena: **Publicar en un tema AWS SNS** (mensaje, asunto, atributos), **Enviar a una cola AWS SQS** (cuerpo, atributos, grupo y deduplicación FIFO), **Invocar una función AWS Lambda** (carga útil JSON, asíncrona por defecto).
+- El disparador de escena **Mensaje AWS no enviado**, filtrado por destino y motivo, para recurrir a otra integración.
+- El widget del panel **AWS**: mensajes en 24 horas frente al límite diario, el último resultado de cada destino y un botón **Enviar un mensaje** que abre un breve formulario.
+- El botón **Comprobar la configuración**: comprueba la clave de acceso y cada destino sin enviar nada.
+
+## Requisitos
+
+- Gladys 5.2.0 o posterior, con acceso a Internet: cada llamada va a los puntos de acceso de AWS de la región (`sns.<región>.amazonaws.com`…).
+- Una cuenta de AWS, y los temas, colas o funciones que alcanzar. AWS factura cada mensaje: publicaciones y entregas SNS, solicitudes SQS, invocaciones Lambda (vea los precios de cada servicio; la capa gratuita cubre un uso doméstico).
+
+## Configuración
+
+1. En la consola de AWS, abra **IAM**, cree un **usuario** para Gladys (sin acceso a la consola) y asígnele **solo** la política de abajo, con los ARN de sus destinos.
+2. En el usuario, cree una **clave de acceso** («Aplicación que se ejecuta fuera de AWS»). AWS muestra su **secreto** una sola vez: cópielo.
+3. En Gladys, elija la **Región**, rellene **ID de clave de acceso** (empieza por `AKIA`) y **Clave de acceso secreta**.
+4. Rellene hasta cinco **destinos**, cada uno con un nombre (se muestra en Gladys; vacío, el nombre del recurso) y lo que pegue desde AWS:
+   - un tema SNS: su ARN, `arn:aws:sns:eu-west-3:123456789012:alerts` (estándar o `.fifo`);
+   - una cola SQS: su URL, `https://sqs.eu-west-3.amazonaws.com/123456789012/events`, o su ARN;
+   - una función Lambda: su ARN, o su nombre (en la región de la configuración), con un alias opcional, `notify:prod`.
+5. **Límite diario de mensajes** (200 por defecto, de 1 a 10 000): como máximo este número de mensajes en 24 horas móviles, todos los destinos juntos. Por encima, no se envía nada y la acción falla en rojo.
+6. **Idioma de los textos de la integración** elige el idioma de los nombres y estados de los dispositivos y de los mensajes de las acciones (francés por defecto).
+7. **Comprobar la configuración**: STS comprueba la clave (sin permiso necesario), y luego cada destino con una llamada de solo lectura.
+
+El estado de conexión pasa a rojo cuando falta la clave o está mal formada, cuando AWS la rechaza (o considera incorrecto el reloj de Gladys), cuando no hay ningún destino, o cuando un destino no es ni un tema, ni una cola, ni una función.
+
+### La política IAM
+
+Mínimo privilegio: la clave solo puede publicar, enviar o invocar en sus destinos, y leer su existencia para **Comprobar la configuración**. Sustituya los ARN por los suyos y quite los bloques que no utilice.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["sns:Publish", "sns:GetTopicAttributes"],
+      "Resource": "arn:aws:sns:eu-west-3:123456789012:alerts"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["sqs:SendMessage", "sqs:GetQueueAttributes"],
+      "Resource": "arn:aws:sqs:eu-west-3:123456789012:events"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": [
+        "arn:aws:lambda:eu-west-3:123456789012:function:notify",
+        "arn:aws:lambda:eu-west-3:123456789012:function:notify:*"
+      ]
+    }
+  ]
+}
+```
+
+Un tema o una cola cifrados (KMS) necesitan además `kms:GenerateDataKey` y `kms:Decrypt` sobre su clave.
+
+## Los destinos en Gladys
+
+En **Integraciones → AWS → Descubrir**, añada los destinos. Cada uno tiene tres funciones: **Mensajes en 24 h**, **Último resultado** (Enviado, o el motivo del fallo) y **Último envío correcto**. Las acciones de escena y el disparador listan los destinos añadidos aquí.
+
+## Escenas
+
+- **Publicar en un tema AWS SNS**: el mensaje es obligatorio. El asunto sirve para las suscripciones de correo (sin acentos, 100 caracteres). Los atributos son un objeto JSON de textos o números, `{"room": "kitchen", "level": 2}`, utilizables en las políticas de filtro de las suscripciones. Un tema FIFO recibe el ID de grupo de mensajes (vacío: `gladys`) y un nuevo ID de deduplicación para cada mensaje.
+- **Enviar a una cola AWS SQS**: el cuerpo se envía tal cual (texto o JSON), con los mismos atributos. Una cola FIFO recibe el ID de grupo de mensajes (vacío: `gladys`) y el ID de deduplicación (vacío: uno nuevo cada vez, para que pase cada mensaje).
+- **Invocar una función AWS Lambda**: la carga útil es su JSON, o `{"message": "…"}` alrededor de un texto simple, `{}` si está vacía. **Asíncrona (Event)** vuelve enseguida; **Esperar la respuesta (RequestResponse)** espera hasta 25 segundos y falla en rojo si la función falla.
+- **Mensaje AWS no enviado** se dispara como máximo una vez por destino y motivo cada 15 minutos, con las variables destino, motivo y error.
+
+Los valores de las variables de Gladys pueden escribirse en cada campo de texto, como en cualquier acción de escena.
+
+## Panel
+
+Añada el widget **AWS**: los mensajes en 24 horas frente al límite diario (naranja desde el 80 %, rojo en el límite), una línea por destino con su último resultado, y **Enviar un mensaje**, que envía el texto al destino elegido (publicado en un tema, enviado a una cola, o como carga útil de una función invocada de forma asíncrona). Ambos bloques pueden ocultarse en los ajustes del widget.
+
+## Límites
+
+- **Un mensaje nunca se envía dos veces.** Un solo intento, sin reintento automático: un mensaje que haya podido salir (tiempo agotado, error 5xx de AWS) no se reenvía y sigue contado en el límite. Un rechazo de AWS (clave, permiso, destino desconocido…) no se cuenta.
+- El límite diario abarca 24 horas móviles, todos los destinos juntos, y se conserva en `/data` tras los reinicios.
+- Solo se alcanzan los destinos de la configuración: una escena no puede escribir un ARN libre.
+- Solo claves permanentes de un usuario IAM: las claves temporales (`ASIA…`, con un token de sesión), los roles IAM y AWS SSO no son compatibles. Las regiones de AWS en China no se ofrecen.
+- Una función Lambda síncrona responde en 25 segundos, o la acción falla (la función puede seguir ejecutándose).
+- La integración envía, nunca lee: ni suscripción a un tema ni lectura de una cola.
+
+## Solución de problemas
+
+- **AWS ha rechazado la clave de acceso**: pegue de nuevo el ID y el secreto; una clave eliminada o desactivada en IAM también se rechaza.
+- **AWS considera incorrecto el reloj de Gladys**: AWS rechaza una solicitud desfasada más de 5 minutos; ponga en hora el equipo (NTP).
+- **No autorizado por la política IAM**: la política del usuario no cubre esta acción sobre este ARN (vea la política de arriba).
+- **AWS no conoce este destino**: compruebe el ARN o la URL, y la región de una función indicada por su nombre.
+- **Límite diario alcanzado**: espere a que los mensajes más antiguos salgan de las 24 horas, o aumente el límite.
+- Ponga `LOG_LEVEL=debug` en el contenedor para ver cada mensaje enviado.
+
+## Créditos
+
+Sin relación con Amazon Web Services. AWS, Amazon SNS, Amazon SQS y AWS Lambda son marcas de Amazon.com, Inc. o sus filiales. La firma Version 4 está escrita a partir de la documentación de AWS. Probada con [moto](https://github.com/getmoto/moto) (Apache 2.0). Inspirada en la integración `aws` de [Home Assistant](https://www.home-assistant.io/integrations/aws/) (Apache 2.0) y en [gladys-amazon-ses](https://github.com/LM1LC3N7/gladys-amazon-ses). Informe de un problema en [GitHub](https://github.com/guim31/gladys-aws/issues).

@@ -1,0 +1,82 @@
+{
+  "_note": "Answers of moto 5.2 (motoserver/moto, signature and IAM checks on), captured on 2026-12-04 by the Docker test of this repository; moto answers the authentication errors in XML for every service. The JSON errors of the real SQS and Lambda are in aws-json-errors.json.",
+  "sts-ok": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/xml"
+    },
+    "body": "<GetCallerIdentityResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><GetCallerIdentityResult><UserId>k8twflr8621tb3s4h28b</UserId><Account>123456789012</Account><Arn>arn:aws:iam::123456789012:user/gladys</Arn></GetCallerIdentityResult><ResponseMetadata><RequestId>mIcTFJ8o0XIxnq7MbNXCS8rFw7iHG1tp1Hk57Qsapx16j3E34fVQ</RequestId></ResponseMetadata></GetCallerIdentityResponse>"
+  },
+  "sts-invalid-key": {
+    "status": 403,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ErrorResponse><Errors><Error><Code>InvalidClientTokenId</Code><Message>The security token included in the request is invalid.</Message><Type>Sender</Type></Error></Errors></ErrorResponse>"
+  },
+  "sns-signature": {
+    "status": 403,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ErrorResponse><Errors><Error><Code>SignatureDoesNotMatch</Code><Message>The request signature we calculated does not match the signature you provided. Check your AWS Secret Access Key and signing method. Consult the service documentation for details.</Message><Type>Sender</Type></Error></Errors></ErrorResponse>"
+  },
+  "sns-publish-ok": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/xml"
+    },
+    "body": "<PublishResponse xmlns=\"http://sns.amazonaws.com/doc/2010-03-31/\"><PublishResult><MessageId>1995c3ba-8ea8-4a18-a98d-14f4ab02e8dd</MessageId></PublishResult><ResponseMetadata><RequestId>NTahHYOq46yarwQOlJyxi2GFRboDHgIv0641PlFeIY4ZkbfYG40P</RequestId></ResponseMetadata></PublishResponse>"
+  },
+  "sns-not-found": {
+    "status": 404,
+    "headers": {
+      "content-type": "text/xml"
+    },
+    "body": "<ErrorResponse xmlns=\"http://sns.amazonaws.com/doc/2010-03-31/\"><Error><Type>Sender</Type><Code>NotFound</Code><Message>Endpoint does not exist</Message><message>Endpoint does not exist</message></Error><RequestId>KcsVaWXIQhChR2nrlcTDk674GVE4Q37k2NMYczwbkhz5zr5gClX7</RequestId></ErrorResponse>"
+  },
+  "sqs-send-ok": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-amz-json-1.0"
+    },
+    "body": "{\"MD5OfMessageBody\": \"9dd4e461268c8034f5c8564e155c67a6\", \"MessageId\": \"5416dc0b-2975-44f5-b24e-4ab28dfdee06\"}"
+  },
+  "sqs-denied": {
+    "status": 403,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ErrorResponse><Errors><Error><Code>AccessDenied</Code><Message>User: arn:aws:iam::123456789012:user/gladys is not authorized to perform: sqs:SendMessage</Message><Type>Sender</Type></Error></Errors></ErrorResponse>"
+  },
+  "sqs-signature": {
+    "status": 403,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ErrorResponse><Errors><Error><Code>SignatureDoesNotMatch</Code><Message>The request signature we calculated does not match the signature you provided. Check your AWS Secret Access Key and signing method. Consult the service documentation for details.</Message><Type>Sender</Type></Error></Errors></ErrorResponse>"
+  },
+  "lambda-event-ok": {
+    "status": 202,
+    "headers": {
+      "content-type": "application/json",
+      "x-amz-crc32": "2745614147"
+    },
+    "body": "{}"
+  },
+  "lambda-sync-ok": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-amz-crc32": "2709687797"
+    },
+    "body": "{\"door\":\"open\"}"
+  },
+  "lambda-signature": {
+    "status": 403,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ErrorResponse><Errors><Error><Code>SignatureDoesNotMatch</Code><Message>The request signature we calculated does not match the signature you provided. Check your AWS Secret Access Key and signing method. Consult the service documentation for details.</Message><Type>Sender</Type></Error></Errors></ErrorResponse>"
+  }
+}

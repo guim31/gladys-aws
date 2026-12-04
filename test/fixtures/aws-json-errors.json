@@ -1,0 +1,50 @@
+{
+  "_note": "Error answers of the AWS JSON protocols, in the format of the AWS documentation (SQS: AWS JSON 1.0 with the x-amzn-query-error header; Lambda: REST JSON with x-amzn-errortype).",
+  "sqs-queue-does-not-exist": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/x-amz-json-1.0",
+      "x-amzn-query-error": "AWS.SimpleQueueService.NonExistentQueue;Sender"
+    },
+    "body": "{\"__type\":\"com.amazonaws.sqs#QueueDoesNotExist\",\"message\":\"The specified queue does not exist.\"}"
+  },
+  "sqs-access-denied": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/x-amz-json-1.0",
+      "x-amzn-query-error": "AccessDenied;Sender"
+    },
+    "body": "{\"__type\":\"com.amazon.coral.service#AccessDeniedException\",\"Message\":\"User: arn:aws:iam::123456789012:user/gladys is not authorized to perform: sqs:sendmessage on resource: arn:aws:sqs:eu-west-3:123456789012:events because no identity-based policy allows the sqs:sendmessage action\"}"
+  },
+  "lambda-not-found": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "x-amzn-errortype": "ResourceNotFoundException:http://internal.amazon.com/coral/com.amazonaws.awsgirlambda/"
+    },
+    "body": "{\"Type\":\"User\",\"message\":\"Function not found: arn:aws:lambda:eu-west-3:123456789012:function:missing\"}"
+  },
+  "lambda-throttled": {
+    "status": 429,
+    "headers": {
+      "content-type": "application/json",
+      "x-amzn-errortype": "TooManyRequestsException"
+    },
+    "body": "{\"Reason\":\"ReservedFunctionConcurrentInvocationLimitExceeded\",\"Type\":\"User\",\"message\":\"Rate Exceeded.\"}"
+  },
+  "lambda-function-error": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-amz-function-error": "Unhandled"
+    },
+    "body": "{\"errorMessage\": \"door sensor offline\", \"errorType\": \"Exception\", \"requestId\": \"6f7f1c2e-0000-4000-8000-000000000000\", \"stackTrace\": []}"
+  },
+  "sts-expired": {
+    "status": 403,
+    "headers": {
+      "content-type": "text/xml"
+    },
+    "body": "<ErrorResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><Error><Type>Sender</Type><Code>SignatureDoesNotMatch</Code><Message>Signature expired: 20261204T080000Z is now earlier than 20261204T090000Z (20261204T091500Z - 15 min.)</Message></Error><RequestId>00000000-0000-4000-8000-000000000000</RequestId></ErrorResponse>"
+  }
+}
